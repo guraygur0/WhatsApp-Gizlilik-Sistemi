@@ -319,7 +319,7 @@ public sealed class TrayApp : Form
             Choice("Görünür son mesaj sayısı", new[] { ("1", 1), ("3", 3), ("5", 5), ("10", 10), ("20", 20) },
                 () => _s.VisibleMessages, v => _s.VisibleMessages = v),
             Toggle("Bulanık mesajlarda gönderen adını göster", () => _s.ShowAuthors, v => _s.ShowAuthors = v),
-            Toggle("Fotoğraf, GIF ve çıkartmaları her zaman gizle", () => _s.AlwaysBlurMedia, v => _s.AlwaysBlurMedia = v),
+            Toggle("Fotoğraf, GIF, çıkartma ve belgeleri her zaman gizle", () => _s.AlwaysBlurMedia, v => _s.AlwaysBlurMedia = v),
             Toggle("Sohbet başlığını (isim/foto) gizle", () => _s.HideNames, v => _s.HideNames = v),
             new ToolStripSeparator(),
             Toggle("Okuma modu: fare sohbetteyken tüm mesajları aç", () => _s.ReadWholeChat, v => _s.ReadWholeChat = v),

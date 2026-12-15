@@ -15,8 +15,13 @@ static class Program
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) =>
-            MessageBox.Show("Beklenmeyen hata: " + e.Exception.Message, "WhatsApp Gizlilik",
+        {
+            Log.Error("UI", e.Exception);
+            MessageBox.Show("Beklenmeyen hata: " + e.Exception.Message + "\n\nAyrıntı: " + Log.FilePath, "WhatsApp Gizlilik",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("AppDomain", e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) => { Log.Error("Task", e.Exception); e.SetObserved(); };
 
         bool autostart = args.Contains("--autostart");
         bool setup = args.Contains("--setup");

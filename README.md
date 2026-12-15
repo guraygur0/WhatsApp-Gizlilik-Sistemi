@@ -51,7 +51,7 @@ Tepsideki simge (saatin yanında):
 - Sohbet listesini gizle; ya da listede yalnız mesaj önizlemelerini gizle (isimler görünür)
 - Eski mesajları gizle; görünür son mesaj sayısı (1 / 3 / 5 / 10 / 20)
 - Bulanık mesajlarda gönderen adını göster (grup sohbetlerinde kimin yazdığı görünür, ne yazdığı bulanık; Sıkı seviyede kapalı)
-- Fotoğraf, video, GIF ve çıkartmaları her zaman gizle (emoji ve simgeler açık kalır)
+- Fotoğraf, video, GIF, çıkartma ve belgeleri (dosya adı ve önizleme) her zaman gizle (emoji ve simgeler açık kalır)
 - Sohbet başlığını (isim ve profil fotoğrafı) gizle
 - Okuma modu (fare sohbetteyken tüm mesajlar açık)
 - Yalnız Ctrl basılıyken aç
@@ -79,6 +79,10 @@ dotnet publish -c Release -o ..\..\dist
 3. WhatsApp bağlantısı için bir kez yönetici onayı (UAC) istenir; ayar `HKCU\Software\Policies` altına yazıldığı için gerekir. Ardından WhatsApp yeniden başlatılır.
 
 Yeni bir sürümü aynı şekilde açınca kurulu sürümü günceller.
+
+## Sorun olursa
+
+Hatalar `%APPDATA%\\WhatsAppGizlilik\\log.txt` dosyasına yazılır.
 
 ## Kaldırma
 

@@ -2,7 +2,7 @@
 // Ayarlar yardımcı uygulamadan CDP ile window.__wpg.update(...) çağrısıyla gelir.
 // Seçiciler gerçek WhatsApp Desktop 2.2647 sayfasında ölçüldü (data-testid öncelikli, eski seçiciler yedek).
 (() => {
-    const VERSION = 7;
+    const VERSION = 8;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -93,14 +93,14 @@ body.wpg-blur-msgs.wpg-authors.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hove
 
 /* Medya (foto, GIF, çıkartma) varsayılan BULANIK doğar; yalnız ölçülüp küçük çıkanlar
    (emoji, tik, simge < 32 px) .wpg-small ile açık kalır. Yüklenmemiş GIF bir an bile açık görünmez. */
-body.wpg-media #main [role="row"] :is(img, video, canvas, [style*="background-image"]):not(.wpg-small) {
+body.wpg-media #main [role="row"] :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not(.wpg-small) {
     filter: blur(calc(var(--wpg-blur) * 1.6)) !important;
     transition: filter .1s ease-out .1s !important;
 }
-body.wpg-media:not(.wpg-reveal-ctrl) #main [role="row"]:hover :is(img, video, canvas, [style*="background-image"]):not(.wpg-small),
-body.wpg-media.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover :is(img, video, canvas, [style*="background-image"]):not(.wpg-small),
-body.wpg-media.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"] :is(img, video, canvas, [style*="background-image"]):not(.wpg-small),
-body.wpg-media.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"] :is(img, video, canvas, [style*="background-image"]):not(.wpg-small) {
+body.wpg-media:not(.wpg-reveal-ctrl) #main [role="row"]:hover :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not(.wpg-small),
+body.wpg-media.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not(.wpg-small),
+body.wpg-media.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"] :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not(.wpg-small),
+body.wpg-media.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"] :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not(.wpg-small) {
     filter: none !important; transition: filter .06s ease-out !important;
 }
 
@@ -181,18 +181,28 @@ body.wpg-unfocused #app {
         }
     }
     // Gönderen adını açık bırak: balondan isme giden yolun dışındaki her kardeşi bulanıklaştır.
+    // Her değişimde yeniden doğrulanır: isim sonradan çizilirse ya da WhatsApp balonu yeniden
+    // çizerse işaretler eskimez. Alıntılanan mesajdaki isim değil, gönderenin adı seçilir.
+    function findAuthor(mc) {
+        const all = mc.querySelectorAll('[data-testid="author"]');
+        for (const a of all) if (!a.closest('[data-testid="quoted-message"]')) return a;
+        return null;
+    }
     function markAuthors(pane) {
-        const boxes = pane.querySelectorAll('[role="row"] [data-testid="msg-container"]:not([data-wpg-a])');
-        for (const mc of boxes) {
-            mc.setAttribute('data-wpg-a', '1');
-            const author = mc.querySelector('[data-testid="author"]');
-            if (!author) continue; // isim yok: balonun tamamı bulanık kalır
+        for (const mc of pane.querySelectorAll('[role="row"] [data-testid="msg-container"]')) {
+            const author = findAuthor(mc);
+            if (!author) {
+                if (mc.classList.contains('wpg-has-author')) mc.classList.remove('wpg-has-author'); // balonun tamamı bulanık
+                continue;
+            }
             for (let node = author; node && node !== mc; node = node.parentElement) {
+                if (node.classList.contains('wpg-bl')) node.classList.remove('wpg-bl'); // yol açık kalmalı
                 const parent = node.parentElement;
                 if (!parent) break;
-                for (const sib of parent.children) if (sib !== node) sib.classList.add('wpg-bl');
+                for (const sib of parent.children)
+                    if (sib !== node && !sib.classList.contains('wpg-bl')) sib.classList.add('wpg-bl');
             }
-            mc.classList.add('wpg-has-author');
+            if (!mc.classList.contains('wpg-has-author')) mc.classList.add('wpg-has-author');
         }
     }
 

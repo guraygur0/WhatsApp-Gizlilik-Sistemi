@@ -57,7 +57,11 @@ sealed class CdpBridge : IDisposable
                     else await SessionAsync(wsUrl, ct);
                 }
             }
-            catch when (!ct.IsCancellationRequested) { Set(State.Waiting); }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                if (ex is not (WebSocketException or HttpRequestException or OperationCanceledException)) Log.Error("CDP", ex);
+                Set(State.Waiting);
+            }
             try { await Task.Delay(2000, ct); } catch { return; }
         }
     }
