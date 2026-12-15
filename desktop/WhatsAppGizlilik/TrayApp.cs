@@ -20,6 +20,15 @@ public sealed class TrayApp : Form
     [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
     [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
 
+    // Ön plan değişimini anında yakalamak için Windows olay kancası (yoklamadan ~250 ms daha hızlı).
+    delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hwnd, int idObj, int idChild, uint thread, uint time);
+    [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEventProc proc, uint pid, uint tid, uint flags);
+    [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
+    const uint EVENT_SYSTEM_FOREGROUND = 0x0003, EVENT_SYSTEM_MINIMIZESTART = 0x0016, EVENT_SYSTEM_MINIMIZEEND = 0x0017;
+    const uint WINEVENT_OUTOFCONTEXT = 0x0000, WINEVENT_SKIPOWNPROCESS = 0x0002;
+    WinEventProc? _winEventProc; // GC toplamasın diye alanda tutulur
+    IntPtr _hookFg, _hookMin;
+
     /// Sistem genelinde son klavye/fare girdisinden bu yana geçen süre.
     static TimeSpan IdleTime()
     {
@@ -71,7 +80,7 @@ public sealed class TrayApp : Form
     readonly AppSettings _s = AppSettings.Load();
     readonly NotifyIcon _tray = new();
     readonly ContextMenuStrip _menu = new();
-    readonly System.Windows.Forms.Timer _focusTimer = new() { Interval = 250 };
+    readonly System.Windows.Forms.Timer _focusTimer = new() { Interval = 500 }; // yedek yoklama + boşta kalma
     readonly CdpBridge _bridge;
     readonly Icon _icon, _iconOff;
     readonly List<Action> _refreshers = new(); // menüyü ayarlardan yeniden okuyanlar
@@ -110,12 +119,15 @@ public sealed class TrayApp : Form
             if (_s.IdleMinutes > 0 && !_s.Paused && !_panic && IdleTime() >= TimeSpan.FromMinutes(_s.IdleMinutes))
                 SetPanic(true);
 
-            bool unf = !WhatsAppHost.IsForeground();
-            if (unf == _unfocused) return;
-            _unfocused = unf;
-            if (_s.BlurOnUnfocus) _bridge.Push();
+            CheckFocus();
         };
         _focusTimer.Start();
+
+        _winEventProc = (_, _, _, _, _, _, _) => CheckFocus();
+        _hookFg = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventProc, 0, 0,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        _hookMin = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, _winEventProc, 0, 0,
+            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
 
         if (firstRun)
         {
@@ -133,6 +145,14 @@ public sealed class TrayApp : Form
             BeginInvoke(() => _tray.ShowBalloonTip(8000, "WhatsApp Gizlilik",
                 "WhatsApp bağlantısı kurulmamış. Kurmak için buraya tıkla.", ToolTipIcon.Info));
         }
+    }
+
+    void CheckFocus()
+    {
+        bool unf = !WhatsAppHost.IsForeground();
+        if (unf == _unfocused) return;
+        _unfocused = unf;
+        if (_s.BlurOnUnfocus && !_s.Paused) _bridge.Push();
     }
 
     protected override void SetVisibleCore(bool value) => base.SetVisibleCore(false);
@@ -398,6 +418,8 @@ public sealed class TrayApp : Form
         UnregisterHotKey(Handle, HK_CHATS);
         UnregisterHotKey(Handle, HK_MESSAGES);
         _focusTimer.Stop();
+        if (_hookFg != IntPtr.Zero) UnhookWinEvent(_hookFg);
+        if (_hookMin != IntPtr.Zero) UnhookWinEvent(_hookMin);
         // Çıkarken WhatsApp'ta panik/odak katmanı bırakma.
         _panic = false; _unfocused = false;
         try { Task.Run(() => _bridge.Push()).Wait(700); } catch { }

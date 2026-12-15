@@ -2,7 +2,7 @@
 // Ayarlar yardımcı uygulamadan CDP ile window.__wpg.update(...) çağrısıyla gelir.
 // Seçiciler gerçek WhatsApp Desktop 2.2647 sayfasında ölçüldü (data-testid öncelikli, eski seçiciler yedek).
 (() => {
-    const VERSION = 4;
+    const VERSION = 5;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -39,12 +39,12 @@
 
     const blurRule = (scope, sels, amount) =>
         sels.map(s => `${scope} ${s}`).join(',\n') +
-        ` { filter: blur(${amount}) !important; transition: filter .2s ease !important; }`;
+        ` { filter: blur(${amount}) !important; transition: filter .1s ease-out .1s !important; }`;
 
     // Açma: varsayılan fareyle üzerine gelince; revealWithCtrl açıksa yalnız Ctrl basılıyken.
     const revealRule = (scope, sels) =>
         sels.map(s => `body:not(.wpg-reveal-ctrl)${scope} ${s}:hover, body.wpg-reveal-ctrl.wpg-ctrl${scope} ${s}:hover`).join(',\n') +
-        ' { filter: none !important; }';
+        ' { filter: none !important; transition: filter .06s ease-out !important; }';
 
     const CSS = `
 :root { --wpg-blur: 10px; }
@@ -55,37 +55,38 @@ ${revealRule('.wpg-blur-chats.wpg-preview-only', CHAT_PREVIEW)}
 ${blurRule('body.wpg-hide-names', HEADER, 'var(--wpg-blur)')}
 ${revealRule('.wpg-hide-names', HEADER)}
 
-/* Kapanırken kısa bekle (mesajlar arası boşlukta titremesin), açılırken anında. */
-body .wpg-msg-blur {
+/* Mesajlar varsayılan BULANIK doğar; yalnız son N mesaj .wpg-keep ile açılır.
+   Böylece yukarı kaydırınca yüklenen eski mesajlar bir an bile açık görünmez. */
+body.wpg-blur-msgs #main [role="row"]:not(.wpg-keep) {
     filter: blur(calc(var(--wpg-blur) * .8)) !important;
     opacity: .6;
-    transition: filter .25s ease .35s, opacity .25s ease .35s !important;
+    transition: filter .1s ease-out .1s, opacity .1s ease-out .1s !important; /* kapanırken çok kısa bekle: titreme yok */
 }
-body:not(.wpg-reveal-ctrl) .wpg-msg-blur:hover,
-body.wpg-reveal-ctrl.wpg-ctrl .wpg-msg-blur:hover,
-body.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover .wpg-msg-blur,
-body.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover .wpg-msg-blur {
+body.wpg-blur-msgs:not(.wpg-reveal-ctrl) #main [role="row"]:not(.wpg-keep):hover,
+body.wpg-blur-msgs.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:not(.wpg-keep):hover,
+body.wpg-blur-msgs.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"]:not(.wpg-keep),
+body.wpg-blur-msgs.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not(.wpg-keep) {
     filter: none !important; opacity: 1 !important;
-    transition: filter .12s ease, opacity .12s ease !important;
+    transition: filter .06s ease-out, opacity .06s ease-out !important;
 }
 
 body.wpg-media #main [role="row"] img,
 body.wpg-media #main [role="row"] video,
 body.wpg-media #main [role="row"] canvas {
     filter: blur(calc(var(--wpg-blur) * 1.6)) !important;
-    transition: filter .2s ease !important;
+    transition: filter .1s ease-out .1s !important;
 }
 body.wpg-media:not(.wpg-reveal-ctrl) #main [role="row"]:hover img,
 body.wpg-media:not(.wpg-reveal-ctrl) #main [role="row"]:hover video,
 body.wpg-media:not(.wpg-reveal-ctrl) #main [role="row"]:hover canvas,
 body.wpg-media.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover img,
 body.wpg-media.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover video,
-body.wpg-media.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover canvas { filter: none !important; }
+body.wpg-media.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover canvas { filter: none !important; transition: filter .06s ease-out !important; }
 
 body.wpg-panic #app,
 body.wpg-unfocused #app {
     filter: blur(28px) !important;
-    transition: filter .12s ease !important;
+    transition: none !important; /* gizleme anında: biri yaklaşınca yarım saniye bile görünmesin */
 }
 #wpg-badge {
     position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
@@ -110,10 +111,8 @@ body.wpg-unfocused #app {
     }
 
     let timer = null;
-    function schedule() {
-        if (timer) return;              // birikmiş değişiklikleri tek seferde işle
-        timer = setTimeout(apply, 120);
-    }
+    // MutationObserver geri çağrısı ekran çizilmeden önce koşar: yeni satırlar ilk karede doğru görünür.
+    function schedule() { apply(); }
 
     function apply() {
         timer = null;
@@ -129,16 +128,19 @@ body.wpg-unfocused #app {
         b.toggle('wpg-read-chat', !!settings.readWholeChat);
         b.toggle('wpg-panic', !!settings.panic);
         b.toggle('wpg-unfocused', !!settings.unfocused);
+        b.toggle('wpg-blur-msgs', !!settings.blurMessages);
 
         const pane = document.querySelector('#main');
         if (!pane) return;
         const rows = pane.querySelectorAll('div[role="row"]');
         const keep = Math.max(0, settings.visibleMessages | 0);
-        const cut = settings.blurMessages ? Math.max(0, rows.length - keep) : 0;
+        const cut = Math.max(0, rows.length - keep);
         // Yalnız değişen satırlara dokun: titreme olmaz.
         for (let i = 0; i < rows.length; i++) {
-            const want = i < cut;
-            if (rows[i].classList.contains('wpg-msg-blur') !== want) rows[i].classList.toggle('wpg-msg-blur', want);
+            const want = i >= cut;
+            const c = rows[i].classList;
+            if (c.contains('wpg-keep') !== want) c.toggle('wpg-keep', want);
+            if (c.contains('wpg-msg-blur')) c.remove('wpg-msg-blur'); // eski sürümden kalan
         }
     }
 
