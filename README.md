@@ -50,6 +50,8 @@ Tepsideki simge (saatin yanında):
 
 - Sohbet listesini gizle; ya da listede yalnız mesaj önizlemelerini gizle (isimler görünür)
 - Eski mesajları gizle; görünür son mesaj sayısı (1 / 3 / 5 / 10 / 20)
+- Kendime mesaj sohbetini hiç bulanıklaştırma (varsayılan açık)
+- Medya penceresi (tüm sohbetlerin medyası), yıldızlı mesajlar, sohbet içi arama, kişi/grup bilgisi ve görüntüleyicide içeriği gizle; yuvarlak profil fotoğrafları açık kalır
 - Bulanık mesajlarda gönderen adını göster (grup sohbetlerinde kimin yazdığı görünür, ne yazdığı bulanık; Sıkı seviyede kapalı)
 - Fotoğraf, video, GIF, çıkartma ve belgeleri (dosya adı ve önizleme) her zaman gizle (emoji ve simgeler açık kalır)
 - Sohbet başlığını (isim ve profil fotoğrafı) gizle
@@ -82,6 +84,8 @@ Yeni bir sürümü aynı şekilde açınca kurulu sürümü günceller.
 
 ## Sorun olursa
 
+Uygulama 15 saniyede bir korumanın gerçekten çalıştığını denetler (sohbet listesi bulunuyor mu, eski mesajlar bulanık mı, stil yüklü mü). WhatsApp arayüzü değişip koruma sessizce bozulursa tepsi simgesine turuncu nokta gelir ve bildirim çıkar. Panik modu (`Ctrl+Alt+H`) her durumda çalışır.
+
 Hatalar `%APPDATA%\\WhatsAppGizlilik\\log.txt` dosyasına yazılır.
 
 ## Kaldırma
@@ -90,7 +94,7 @@ Tepsi menüsü → **Gelişmiş ayarlar → Kaldır…** WhatsApp bağlantısın
 
 ## Bilinen sınırlar
 
-- WhatsApp'ın kendi bildirimleri (Windows bildirimi) bu uygulamanın dışında kalıyor. Mesaj önizlemesini kapatmak için WhatsApp'ta: *Ayarlar → Bildirimler → Önizlemeyi göster*.
+- WhatsApp'ın kendi bildirimleri (Windows bildirimi) bu uygulamanın dışında kalıyor. Mesaj önizlemesini kapatmak için WhatsApp'ta: *Siz → Bildirimler → Önizlemeleri göster* kapalı olmalı.
 - WhatsApp arayüz kodunu değiştirirse seçiciler (`#pane-side`, `#main`, `div[role="row"]`) güncellenmeli: `desktop/WhatsAppGizlilik/web/privacy.js`.
 
 ## Chrome eklentisi (WhatsApp Web)

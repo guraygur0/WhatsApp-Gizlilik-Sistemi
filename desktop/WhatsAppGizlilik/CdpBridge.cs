@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
@@ -22,6 +23,7 @@ sealed class CdpBridge : IDisposable
     readonly SemaphoreSlim _sendLock = new(1, 1);
     ClientWebSocket? _ws;
     int _id;
+    readonly ConcurrentDictionary<int, TaskCompletionSource<JsonNode?>> _pending = new();
 
     public State Current { get; private set; } = State.Waiting;
     public event Action<State>? StateChanged;
@@ -96,22 +98,25 @@ sealed class CdpBridge : IDisposable
             Set(State.Connected);
 
             var buf = new byte[64 * 1024];
-            var sb = new StringBuilder();
+            using var acc = new MemoryStream(); // çok baytlı karakterler parça sınırında bölünmesin
             while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
             {
                 var r = await ws.ReceiveAsync(buf, ct);
                 if (r.MessageType == WebSocketMessageType.Close) break;
-                sb.Append(Encoding.UTF8.GetString(buf, 0, r.Count));
+                acc.Write(buf, 0, r.Count);
                 if (!r.EndOfMessage) continue;
-                var msg = sb.ToString();
-                sb.Clear();
+                var msg = Encoding.UTF8.GetString(acc.GetBuffer(), 0, (int)acc.Length);
+                acc.SetLength(0);
                 if (msg.Contains("\"Runtime.executionContextCreated\"") && msg.Contains("\"isDefault\":true"))
                     _ = Task.Run(async () => { await Task.Delay(300, ct); await InjectAsync(ct); }, ct);
+                else if (msg.StartsWith("{\"id\":")) Complete(msg);
             }
         }
         finally
         {
             _ws = null;
+            foreach (var kv in _pending) kv.Value.TrySetResult(null);
+            _pending.Clear();
         }
     }
 
@@ -129,20 +134,51 @@ sealed class CdpBridge : IDisposable
         return EvalAsync($"window.__wpg && window.__wpg.update({_settingsJson()}{n});", _cts.Token);
     }
 
-    Task EvalAsync(string expression, CancellationToken ct) =>
-        SendAsync("Runtime.evaluate", new JsonObject { ["expression"] = expression }, ct);
+    /// Script'i yeniden bas (sayfada kaybolduysa).
+    public Task ReinjectAsync() => _ws == null ? Task.CompletedTask : InjectAsync(_cts.Token);
 
-    async Task SendAsync(string method, JsonObject? prm, CancellationToken ct)
+    /// Sayfada bir ifadeyi çalıştırıp sonucunu döndürür (bağlı değilse ya da 3 sn'de yanıt yoksa null).
+    public async Task<JsonNode?> QueryAsync(string expression)
+    {
+        if (_ws == null) return null;
+        var tcs = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int id = await SendAsync("Runtime.evaluate",
+            new JsonObject { ["expression"] = expression, ["returnByValue"] = true }, _cts.Token, tcs);
+        if (id == 0) return null;
+        var done = await Task.WhenAny(tcs.Task, Task.Delay(3000));
+        _pending.TryRemove(id, out _);
+        return done == tcs.Task ? tcs.Task.Result : null;
+    }
+
+    void Complete(string msg)
+    {
+        try
+        {
+            var n = JsonNode.Parse(msg);
+            int id = n?["id"]?.GetValue<int>() ?? 0;
+            if (_pending.TryRemove(id, out var tcs))
+                tcs.TrySetResult(n?["result"]?["result"]?["value"]?.DeepClone());
+        }
+        catch { }
+    }
+
+    async Task EvalAsync(string expression, CancellationToken ct) =>
+        await SendAsync("Runtime.evaluate", new JsonObject { ["expression"] = expression }, ct);
+
+    async Task<int> SendAsync(string method, JsonObject? prm, CancellationToken ct, TaskCompletionSource<JsonNode?>? reply = null)
     {
         var ws = _ws;
-        if (ws == null || ws.State != WebSocketState.Open) return;
-        var msg = new JsonObject { ["id"] = Interlocked.Increment(ref _id), ["method"] = method };
+        if (ws == null || ws.State != WebSocketState.Open) return 0;
+        int id = Interlocked.Increment(ref _id);
+        if (reply != null) _pending[id] = reply;
+        var msg = new JsonObject { ["id"] = id, ["method"] = method };
         if (prm != null) msg["params"] = prm;
         var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync(ct);
         try { await ws.SendAsync(bytes, WebSocketMessageType.Text, true, ct); }
-        catch { }
+        catch { _pending.TryRemove(id, out _); return 0; }
         finally { _sendLock.Release(); }
+        return id;
     }
 
     public void Dispose()

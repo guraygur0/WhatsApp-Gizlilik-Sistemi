@@ -84,7 +84,9 @@ public sealed class TrayApp : Form
     readonly ContextMenuStrip _menu = new();
     readonly System.Windows.Forms.Timer _focusTimer = new() { Interval = 500 }; // yedek yoklama + boşta kalma
     readonly CdpBridge _bridge;
-    readonly Icon _icon, _iconOff;
+    readonly Icon _icon, _iconOff, _iconWarn;
+    readonly System.Windows.Forms.Timer _healthTimer = new() { Interval = 15000 };
+    string? _problem;
     readonly List<Action> _refreshers = new(); // menüyü ayarlardan yeniden okuyanlar
     bool _panic, _unfocused;
 
@@ -103,6 +105,7 @@ public sealed class TrayApp : Form
         MigrateSettings();
         _icon = LoadIcon();
         _iconOff = Grayscale(_icon);
+        _iconWarn = WithDot(_icon, Color.FromArgb(230, 160, 0));
         BuildMenu();
         _tray.Icon = _iconOff;
         _tray.Text = "WhatsApp Gizlilik";
@@ -125,6 +128,9 @@ public sealed class TrayApp : Form
             CheckFocus();
         };
         _focusTimer.Start();
+
+        _healthTimer.Tick += async (_, _) => await CheckHealthAsync();
+        _healthTimer.Start();
 
         _winEventProc = (_, _, _, _, _, _, _) => CheckFocus();
         _hookFg = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, _winEventProc, 0, 0,
@@ -163,6 +169,49 @@ public sealed class TrayApp : Form
         if (SameLevel(_s, oldNormal) || SameLevel(_s, oldDefault)) ApplyLevel(_s, Level.Normal);
         _s.Schema = 1;
         _s.Save();
+    }
+
+    /// Sessiz bozulma kontrolü: WhatsApp arayüzü değiştiyse ve koruma çalışmıyorsa uyar.
+    async Task CheckHealthAsync()
+    {
+        if (_bridge.Current != CdpBridge.State.Connected || _s.Paused) { SetProblem(null); return; }
+        var h = await _bridge.QueryAsync("window.__wpg && window.__wpg.health ? window.__wpg.health() : null");
+        if (h == null)
+        {
+            // Script sayfada yok (ya da yanıt gelmedi): yeniden bas, bir sonraki turda tekrar bak.
+            await _bridge.ReinjectAsync();
+            return;
+        }
+        var problems = h["problems"]?.AsArray().Select(x => x?.GetValue<string>()).Where(x => x != null).ToList() ?? new();
+        SetProblem(problems.Count == 0 ? null : string.Join("; ", problems));
+    }
+
+    void SetProblem(string? p)
+    {
+        if (p == _problem) return;
+        var was = _problem;
+        _problem = p;
+        if (p != null)
+        {
+            Log.Info("SAĞLIK: " + p);
+            _tray.ShowBalloonTip(8000, "WhatsApp Gizlilik — koruma eksik olabilir",
+                p + "\nWhatsApp arayüzü değişmiş olabilir. Panik (Ctrl+Alt+H) her zaman çalışır.", ToolTipIcon.Warning);
+        }
+        else if (was != null) Log.Info("SAĞLIK: düzeldi");
+        ShowState(_bridge.Current);
+    }
+
+    static Icon WithDot(Icon src, Color c)
+    {
+        using var bmp = src.ToBitmap();
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            int d = bmp.Width * 5 / 12;
+            using var br = new SolidBrush(c);
+            g.FillEllipse(br, bmp.Width - d - 1, bmp.Height - d - 1, d, d);
+        }
+        return Icon.FromHandle(bmp.GetHicon());
     }
 
     void CheckFocus()
@@ -218,6 +267,8 @@ public sealed class TrayApp : Form
             revealWithCtrl = _s.RevealWithCtrl,
             readWholeChat = _s.ReadWholeChat,
             showAuthors = _s.ShowAuthors,
+            exemptSelf = _s.ExemptSelf,
+            blurElsewhere = on && _s.BlurElsewhere,
             blurMessages = on && _s.BlurMessages,
             visibleMessages = _s.VisibleMessages,
             blurAmount = _s.BlurAmount,
@@ -238,8 +289,13 @@ public sealed class TrayApp : Form
             CdpBridge.State.WhatsAppClosed => ("○ WhatsApp kapalı — açılınca bağlanır", "WhatsApp Gizlilik — WhatsApp kapalı"),
             _ => ("○ Bağlanıyor…", "WhatsApp Gizlilik — bağlanıyor"),
         };
+        if (connected && !_s.Paused && _problem != null)
+        {
+            text = "⚠ Koruma eksik olabilir — " + (_problem.Length > 60 ? _problem[..60] + "…" : _problem);
+            tip = "WhatsApp Gizlilik — koruma eksik olabilir";
+        }
         _miStatus.Text = text;
-        _tray.Icon = connected && !_s.Paused ? _icon : _iconOff;
+        _tray.Icon = !connected || _s.Paused ? _iconOff : _problem != null ? _iconWarn : _icon;
         _tray.Text = tip;
         _miPause.Text = _s.Paused ? "Gizliliği sürdür" : "Gizliliği duraklat";
     }
@@ -318,6 +374,8 @@ public sealed class TrayApp : Form
             Toggle("Eski mesajları gizle  (Ctrl+Alt+M)", () => _s.BlurMessages, v => _s.BlurMessages = v),
             Choice("Görünür son mesaj sayısı", new[] { ("1", 1), ("3", 3), ("5", 5), ("10", 10), ("20", 20) },
                 () => _s.VisibleMessages, v => _s.VisibleMessages = v),
+            Toggle("Kendime mesaj sohbetini hiç bulanıklaştırma", () => _s.ExemptSelf, v => _s.ExemptSelf = v),
+            Toggle("Medya penceresi, yıldızlılar, arama ve bilgi panelini gizle", () => _s.BlurElsewhere, v => _s.BlurElsewhere = v),
             Toggle("Bulanık mesajlarda gönderen adını göster", () => _s.ShowAuthors, v => _s.ShowAuthors = v),
             Toggle("Fotoğraf, GIF, çıkartma ve belgeleri her zaman gizle", () => _s.AlwaysBlurMedia, v => _s.AlwaysBlurMedia = v),
             Toggle("Sohbet başlığını (isim/foto) gizle", () => _s.HideNames, v => _s.HideNames = v),
@@ -438,6 +496,7 @@ public sealed class TrayApp : Form
         UnregisterHotKey(Handle, HK_CHATS);
         UnregisterHotKey(Handle, HK_MESSAGES);
         _focusTimer.Stop();
+        _healthTimer.Stop();
         if (_hookFg != IntPtr.Zero) UnhookWinEvent(_hookFg);
         if (_hookMin != IntPtr.Zero) UnhookWinEvent(_hookMin);
         // Çıkarken WhatsApp'ta panik/odak katmanı bırakma.
@@ -455,6 +514,7 @@ public sealed class TrayApp : Form
             _tray.Dispose();
             _menu.Dispose();
             _focusTimer.Dispose();
+            _healthTimer.Dispose();
         }
         base.Dispose(disposing);
     }
