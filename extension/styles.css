@@ -1,0 +1,26 @@
+/* Sohbet listesini blurlamak için kullanılacak sınıf */
+.blur-chat-list #pane-side {
+    filter: blur(12px) !important;
+    transition: filter 0.3s ease, opacity 0.3s ease !important;
+    opacity: 0.8;
+}
+
+/* Fare üzerine gelince bluru yumuşakça kaldır */
+.blur-chat-list #pane-side:hover {
+    filter: blur(0px) !important;
+    opacity: 1;
+}
+
+/* Mesajları blurlamak için kullanılacak sınıf */
+.message-blurred {
+    filter: blur(8px) !important;
+    transition: filter 0.3s ease, opacity 0.3s ease !important;
+    opacity: 0.6;
+    cursor: pointer; /* Kullanıcıya üzerine gelinebileceğini hissettir */
+}
+
+/* PRO ÖZELLİK: Eski bir mesajın üzerine gelindiğinde sadece o mesajı göster */
+.message-blurred:hover {
+    filter: blur(0px) !important;
+    opacity: 1 !important;
+}

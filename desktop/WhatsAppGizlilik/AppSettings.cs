@@ -1,0 +1,41 @@
+using System.Text.Json;
+
+namespace WhatsAppGizlilik;
+
+public sealed class AppSettings
+{
+    public bool BlurChats { get; set; } = true;
+    public bool BlurMessages { get; set; } = true;
+    public int VisibleMessages { get; set; } = 5;
+    public int BlurAmount { get; set; } = 10;
+    public bool HideNames { get; set; }
+    public bool BlurOnUnfocus { get; set; } = true;
+
+    public static string Dir { get; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WhatsAppGizlilik");
+
+    static string FilePath => Path.Combine(Dir, "settings.json");
+
+    static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public static AppSettings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new();
+        }
+        catch { /* bozuk dosya: varsayılanlara dön */ }
+        return new();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+        }
+        catch { /* kaydedilemezse oturum boyunca bellekte kalır */ }
+    }
+}
