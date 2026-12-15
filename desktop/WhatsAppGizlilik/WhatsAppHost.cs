@@ -27,16 +27,35 @@ static class WhatsAppHost
         return k?.GetValue(ExeName) is string v && v.Contains($"--remote-debugging-port={Port}");
     }
 
-    public static void SetUp()
-    {
-        using var k = Registry.CurrentUser.CreateSubKey(PolicyKey);
-        k.SetValue(ExeName, Args, RegistryValueKind.String);
-    }
+    // HKCU\Software\Policies yalnız yönetici izniyle yazılabilir. reg.exe yönetici onayıyla (UAC)
+    // çalıştırılır; hedef HKEY_USERS\<SID> verilir ki başka bir yönetici hesabıyla onaylansa da
+    // anahtar bu kullanıcıya yazılsın.
+    static string UserKey =>
+        $@"HKU\{System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value}\{PolicyKey}";
 
-    public static void Remove()
+    /// Kurulumu yazar. Kullanıcı UAC'yi reddederse false.
+    public static bool SetUp() =>
+        RunRegElevated($"add \"{UserKey}\" /v {ExeName} /t REG_SZ /d \"{Args}\" /f") && IsSetUp();
+
+    /// Kurulumu kaldırır. Kullanıcı UAC'yi reddederse false.
+    public static bool Remove() =>
+        RunRegElevated($"delete \"{UserKey}\" /v {ExeName} /f") && !IsSetUp();
+
+    static bool RunRegElevated(string args)
     {
-        using var k = Registry.CurrentUser.OpenSubKey(PolicyKey, writable: true);
-        k?.DeleteValue(ExeName, throwOnMissingValue: false);
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("reg.exe", args)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            });
+            if (p == null) return false;
+            p.WaitForExit(30000);
+            return true;
+        }
+        catch (System.ComponentModel.Win32Exception) { return false; } // UAC reddedildi
     }
 
     public static bool IsRunning()

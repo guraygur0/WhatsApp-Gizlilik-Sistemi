@@ -166,27 +166,49 @@ public sealed class TrayApp : Form
 
     async Task ToggleSetupAsync()
     {
-        if (WhatsAppHost.IsSetUp())
+        try
         {
-            WhatsAppHost.Remove();
-            if (MessageBox.Show("Kurulum kaldırıldı. Hata ayıklama portunun kapanması için WhatsApp yeniden başlatılsın mı?",
-                    "WhatsApp Gizlilik", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+            if (WhatsAppHost.IsSetUp())
+            {
+                if (!await Task.Run(WhatsAppHost.Remove))
+                {
+                    MessageBox.Show("Kurulum kaldırılamadı (yönetici onayı verilmedi).", "WhatsApp Gizlilik",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if (MessageBox.Show("Kurulum kaldırıldı. Hata ayıklama portunun kapanması için WhatsApp yeniden başlatılsın mı?",
+                        "WhatsApp Gizlilik", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                    await WhatsAppHost.RestartAsync();
+            }
+            else
+            {
+                var r = MessageBox.Show(
+                    "WhatsApp Gizlilik, resmi WhatsApp uygulamasına bağlanmak için ona yalnız bu bilgisayardan " +
+                    $"(127.0.0.1:{WhatsAppHost.Port}) erişilebilen bir hata ayıklama portu açtırır.\n\n" +
+                    "Bilmen gereken: WhatsApp açıkken bu bilgisayarda çalışan başka bir program da bu porta " +
+                    "bağlanıp WhatsApp oturumunu okuyabilir. İstediğin an \"Kurulumu kaldır\" ile geri alınır.\n\n" +
+                    "Ayar Windows'un politika anahtarına yazıldığı için bir kez yönetici onayı (UAC) istenecek.\n\n" +
+                    "Kurulum yapılsın ve WhatsApp yeniden başlatılsın mı?",
+                    "WhatsApp Gizlilik — Kurulum", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (r != DialogResult.Yes) return;
+                if (!await Task.Run(WhatsAppHost.SetUp))
+                {
+                    MessageBox.Show("Kurulum yapılamadı: yönetici onayı verilmedi ya da kayıt defterine yazılamadı.",
+                        "WhatsApp Gizlilik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
                 await WhatsAppHost.RestartAsync();
+                _tray.ShowBalloonTip(5000, "WhatsApp Gizlilik", "Kurulum tamam. WhatsApp açılınca bağlanacak.", ToolTipIcon.Info);
+            }
         }
-        else
+        catch (Exception ex)
         {
-            var r = MessageBox.Show(
-                "WhatsApp Gizlilik, resmi WhatsApp uygulamasına bağlanmak için ona yalnız bu bilgisayardan " +
-                $"(127.0.0.1:{WhatsAppHost.Port}) erişilebilen bir hata ayıklama portu açtırır.\n\n" +
-                "Bilmen gereken: WhatsApp açıkken bu bilgisayarda çalışan başka bir program da bu porta " +
-                "bağlanıp WhatsApp oturumunu okuyabilir. İstediğin an \"Kurulumu kaldır\" ile geri alınır.\n\n" +
-                "Kurulum yapılsın ve WhatsApp yeniden başlatılsın mı?",
-                "WhatsApp Gizlilik — Kurulum", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-            if (r != DialogResult.Yes) return;
-            WhatsAppHost.SetUp();
-            await WhatsAppHost.RestartAsync();
+            MessageBox.Show("Beklenmeyen hata: " + ex.Message, "WhatsApp Gizlilik", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
-        ShowState(_bridge.Current);
+        finally
+        {
+            ShowState(_bridge.Current);
+        }
     }
 
     protected override void OnHandleCreated(EventArgs e)

@@ -18,6 +18,11 @@ static class Program
 
         using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         ApplicationConfiguration.Initialize();
+        // Beklenmeyen bir hata uygulamayı çökertmesin; kullanıcıya kısa mesaj göster.
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) =>
+            MessageBox.Show("Beklenmeyen hata: " + e.Exception.Message, "WhatsApp Gizlilik",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
         var form = new TrayApp();
 
         var listener = new Thread(() =>

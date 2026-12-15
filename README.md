@@ -52,7 +52,7 @@ dotnet publish -c Release -r win-x64 --self-contained false -o ..\..\dist
 ```
 
 1. Uygulama sistem tepsisine yerleşir.
-2. Tepsi simgesine sağ tıkla, **Kurulumu yap**'ı seç. WhatsApp yeniden başlatılır.
+2. Tepsi simgesine sağ tıkla, **Kurulumu yap**'ı seç. Ayar Windows'un politika anahtarına (`HKCU\Software\Policies`) yazıldığı için bir kez yönetici onayı (UAC) istenir. Ardından WhatsApp yeniden başlatılır.
 3. Menünün en üstünde **● Bağlı** yazısı görünürse hazırsın.
 
 ## Kaldırma
