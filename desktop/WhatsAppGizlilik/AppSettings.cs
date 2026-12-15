@@ -14,6 +14,8 @@ public sealed class AppSettings
     public bool AlwaysBlurMedia { get; set; }
     public bool RevealWithCtrl { get; set; }
     public int IdleMinutes { get; set; }
+    public bool Paused { get; set; }
+    public bool ReadWholeChat { get; set; } = true;
 
     public static string Dir { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WhatsAppGizlilik");

@@ -2,7 +2,7 @@
 // Ayarlar yardımcı uygulamadan CDP ile window.__wpg.update(...) çağrısıyla gelir.
 // Seçiciler gerçek WhatsApp Desktop 2.2647 sayfasında ölçüldü (data-testid öncelikli, eski seçiciler yedek).
 (() => {
-    const VERSION = 3;
+    const VERSION = 4;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -19,6 +19,7 @@
         blurAmount: 10,
         hideNames: false,       // açık sohbetin başlığı (isim + foto)
         revealWithCtrl: false,  // true: yalnız Ctrl basılıyken üzerine gelince açılır
+        readWholeChat: true,    // true: fare sohbet alanındayken tüm mesajlar açılır (okuma modu)
         panic: false,
         unfocused: false,
     };
@@ -54,13 +55,19 @@ ${revealRule('.wpg-blur-chats.wpg-preview-only', CHAT_PREVIEW)}
 ${blurRule('body.wpg-hide-names', HEADER, 'var(--wpg-blur)')}
 ${revealRule('.wpg-hide-names', HEADER)}
 
+/* Kapanırken kısa bekle (mesajlar arası boşlukta titremesin), açılırken anında. */
 body .wpg-msg-blur {
     filter: blur(calc(var(--wpg-blur) * .8)) !important;
     opacity: .6;
-    transition: filter .2s ease, opacity .2s ease !important;
+    transition: filter .25s ease .35s, opacity .25s ease .35s !important;
 }
 body:not(.wpg-reveal-ctrl) .wpg-msg-blur:hover,
-body.wpg-reveal-ctrl.wpg-ctrl .wpg-msg-blur:hover { filter: none !important; opacity: 1 !important; }
+body.wpg-reveal-ctrl.wpg-ctrl .wpg-msg-blur:hover,
+body.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover .wpg-msg-blur,
+body.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover .wpg-msg-blur {
+    filter: none !important; opacity: 1 !important;
+    transition: filter .12s ease, opacity .12s ease !important;
+}
 
 body.wpg-media #main [role="row"] img,
 body.wpg-media #main [role="row"] video,
@@ -119,6 +126,7 @@ body.wpg-unfocused #app {
         b.toggle('wpg-hide-names', !!settings.hideNames);
         b.toggle('wpg-media', !!settings.alwaysBlurMedia);
         b.toggle('wpg-reveal-ctrl', !!settings.revealWithCtrl);
+        b.toggle('wpg-read-chat', !!settings.readWholeChat);
         b.toggle('wpg-panic', !!settings.panic);
         b.toggle('wpg-unfocused', !!settings.unfocused);
 

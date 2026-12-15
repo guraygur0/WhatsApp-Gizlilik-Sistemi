@@ -96,7 +96,7 @@ static class WhatsAppHost
         set
         {
             using var k = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (value) k.SetValue(RunName, $"\"{Environment.ProcessPath}\"");
+            if (value) k.SetValue(RunName, $"\"{(Installer.IsInstalled ? Installer.Exe : Environment.ProcessPath)}\" --autostart");
             else k.DeleteValue(RunName, throwOnMissingValue: false);
         }
     }

@@ -5,8 +5,9 @@ using System.Text.Json;
 namespace WhatsAppGizlilik;
 
 /// <summary>
-/// Görünmez pencere: tepsi simgesi, menü, genel kısayollar ve odak izleme.
+/// Görünmez pencere: tepsi simgesi, menü, genel kısayollar, odak ve boşta kalma izleme.
 /// Asıl arayüz resmi WhatsApp uygulamasının kendisidir.
+/// Sol tık: gizliliği duraklat / sürdür. Sağ tık: menü.
 /// </summary>
 public sealed class TrayApp : Form
 {
@@ -27,17 +28,58 @@ public sealed class TrayApp : Form
         return TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - li.dwTime));
     }
 
+    // Hazır seviyeler: çoğu kişi yalnız bunu seçer, ayrıntı "Gelişmiş"te.
+    enum Level { Hafif, Normal, Siki, Ozel }
+
+    static void ApplyLevel(AppSettings s, Level l)
+    {
+        switch (l)
+        {
+            case Level.Hafif:
+                s.BlurChats = true; s.PreviewOnly = true; s.BlurMessages = true; s.VisibleMessages = 10;
+                s.AlwaysBlurMedia = false; s.HideNames = false; s.RevealWithCtrl = false;
+                s.BlurOnUnfocus = false; s.IdleMinutes = 0; s.BlurAmount = 6; s.ReadWholeChat = true;
+                break;
+            case Level.Normal:
+                s.BlurChats = true; s.PreviewOnly = false; s.BlurMessages = true; s.VisibleMessages = 5;
+                s.AlwaysBlurMedia = false; s.HideNames = false; s.RevealWithCtrl = false;
+                s.BlurOnUnfocus = true; s.IdleMinutes = 5; s.BlurAmount = 10; s.ReadWholeChat = true;
+                break;
+            case Level.Siki:
+                s.BlurChats = true; s.PreviewOnly = false; s.BlurMessages = true; s.VisibleMessages = 1;
+                s.AlwaysBlurMedia = true; s.HideNames = true; s.RevealWithCtrl = true;
+                s.BlurOnUnfocus = true; s.IdleMinutes = 1; s.BlurAmount = 16; s.ReadWholeChat = false;
+                break;
+        }
+    }
+
+    static Level LevelOf(AppSettings s)
+    {
+        foreach (var l in new[] { Level.Hafif, Level.Normal, Level.Siki })
+        {
+            var t = new AppSettings();
+            ApplyLevel(t, l);
+            if (t.BlurChats == s.BlurChats && t.PreviewOnly == s.PreviewOnly && t.BlurMessages == s.BlurMessages &&
+                t.VisibleMessages == s.VisibleMessages && t.AlwaysBlurMedia == s.AlwaysBlurMedia && t.HideNames == s.HideNames &&
+                t.RevealWithCtrl == s.RevealWithCtrl && t.BlurOnUnfocus == s.BlurOnUnfocus && t.IdleMinutes == s.IdleMinutes &&
+                t.BlurAmount == s.BlurAmount && t.ReadWholeChat == s.ReadWholeChat)
+                return l;
+        }
+        return Level.Ozel;
+    }
+
     readonly AppSettings _s = AppSettings.Load();
     readonly NotifyIcon _tray = new();
     readonly ContextMenuStrip _menu = new();
     readonly System.Windows.Forms.Timer _focusTimer = new() { Interval = 250 };
     readonly CdpBridge _bridge;
     readonly Icon _icon, _iconOff;
+    readonly List<Action> _refreshers = new(); // menüyü ayarlardan yeniden okuyanlar
     bool _panic, _unfocused;
 
-    ToolStripMenuItem _miStatus = null!, _miSetup = null!, _miChats = null!, _miMessages = null!, _miPanic = null!;
+    ToolStripMenuItem _miStatus = null!, _miPause = null!, _miPanic = null!;
 
-    public TrayApp()
+    public TrayApp(bool firstRun = false)
     {
         ShowInTaskbar = false;
         FormBorderStyle = FormBorderStyle.None;
@@ -54,7 +96,8 @@ public sealed class TrayApp : Form
         _tray.Text = "WhatsApp Gizlilik";
         _tray.ContextMenuStrip = _menu;
         _tray.Visible = true;
-        _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) WhatsAppHost.Launch(); };
+        _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) TogglePause(); };
+        _tray.BalloonTipClicked += async (_, _) => { if (!WhatsAppHost.IsSetUp()) await SetUpAsync(confirm: true); };
 
         _bridge = new CdpBridge(LoadScript(), SettingsJson);
         _bridge.StateChanged += s => BeginInvoke(() => ShowState(s));
@@ -64,8 +107,8 @@ public sealed class TrayApp : Form
         _focusTimer.Tick += (_, _) =>
         {
             // Boşta kalınca panik: geri dönünce Ctrl+Alt+H ya da menüyle açılır.
-            if (_s.IdleMinutes > 0 && !_panic && IdleTime() >= TimeSpan.FromMinutes(_s.IdleMinutes))
-                _miPanic.Checked = true;
+            if (_s.IdleMinutes > 0 && !_s.Paused && !_panic && IdleTime() >= TimeSpan.FromMinutes(_s.IdleMinutes))
+                SetPanic(true);
 
             bool unf = !WhatsAppHost.IsForeground();
             if (unf == _unfocused) return;
@@ -74,12 +117,30 @@ public sealed class TrayApp : Form
         };
         _focusTimer.Start();
 
-        if (!WhatsAppHost.IsSetUp())
-            BeginInvoke(() => _tray.ShowBalloonTip(6000, "WhatsApp Gizlilik",
-                "Kurulum gerekli: tepsi simgesine sağ tıklayıp \"Kurulumu yap\" seç.", ToolTipIcon.Info));
+        if (firstRun)
+        {
+            // Kurulum penceresinde onay zaten verildi: doğrudan UAC + WhatsApp yeniden başlatma.
+            BeginInvoke(async () =>
+            {
+                if (!WhatsAppHost.IsSetUp()) await SetUpAsync(confirm: false);
+                _tray.ShowBalloonTip(7000, "WhatsApp Gizlilik hazır",
+                    "Artık bilgisayar açılınca kendiliğinden başlar.\nSol tık: duraklat/sürdür · Sağ tık: ayarlar · Ctrl+Alt+H: panik",
+                    ToolTipIcon.Info);
+            });
+        }
+        else if (!WhatsAppHost.IsSetUp())
+        {
+            BeginInvoke(() => _tray.ShowBalloonTip(8000, "WhatsApp Gizlilik",
+                "WhatsApp bağlantısı kurulmamış. Kurmak için buraya tıkla.", ToolTipIcon.Info));
+        }
     }
 
     protected override void SetVisibleCore(bool value) => base.SetVisibleCore(false);
+
+    /// İkinci kez açılmaya çalışıldığında: zaten çalıştığını göster.
+    public void ShowMenuHint() =>
+        _tray.ShowBalloonTip(4000, "WhatsApp Gizlilik zaten çalışıyor",
+            "Simge sağ altta, saatin yanında. Sol tık: duraklat/sürdür · Sağ tık: ayarlar.", ToolTipIcon.Info);
 
     static Icon LoadIcon()
     {
@@ -108,139 +169,168 @@ public sealed class TrayApp : Form
         return r.ReadToEnd();
     }
 
-    string SettingsJson() => JsonSerializer.Serialize(new
+    string SettingsJson()
     {
-        blurChats = _s.BlurChats,
-        previewOnly = _s.PreviewOnly,
-        alwaysBlurMedia = _s.AlwaysBlurMedia,
-        revealWithCtrl = _s.RevealWithCtrl,
-        blurMessages = _s.BlurMessages,
-        visibleMessages = _s.VisibleMessages,
-        blurAmount = _s.BlurAmount,
-        hideNames = _s.HideNames,
-        panic = _panic,
-        unfocused = _s.BlurOnUnfocus && _unfocused,
-    });
+        bool on = !_s.Paused;
+        return JsonSerializer.Serialize(new
+        {
+            blurChats = on && _s.BlurChats,
+            previewOnly = _s.PreviewOnly,
+            alwaysBlurMedia = on && _s.AlwaysBlurMedia,
+            revealWithCtrl = _s.RevealWithCtrl,
+            readWholeChat = _s.ReadWholeChat,
+            blurMessages = on && _s.BlurMessages,
+            visibleMessages = _s.VisibleMessages,
+            blurAmount = _s.BlurAmount,
+            hideNames = on && _s.HideNames,
+            panic = _panic, // panik, duraklatılmışken de çalışır
+            unfocused = on && _s.BlurOnUnfocus && _unfocused,
+        });
+    }
 
     void ShowState(CdpBridge.State s)
     {
+        bool connected = s == CdpBridge.State.Connected;
         (string text, string tip) = s switch
         {
-            CdpBridge.State.Connected => ("● Bağlı — WhatsApp korunuyor", "WhatsApp Gizlilik — bağlı"),
-            CdpBridge.State.NotSetUp => ("○ Kurulum gerekli", "WhatsApp Gizlilik — kurulum gerekli"),
-            CdpBridge.State.WhatsAppClosed => ("○ WhatsApp kapalı", "WhatsApp Gizlilik — WhatsApp kapalı"),
-            _ => ("○ Bekleniyor (WhatsApp'ı yeniden başlat)", "WhatsApp Gizlilik — bekleniyor"),
+            CdpBridge.State.Connected when _s.Paused => ("⏸ Duraklatıldı — sol tıkla sürdür", "WhatsApp Gizlilik — duraklatıldı"),
+            CdpBridge.State.Connected => ("● Açık — WhatsApp korunuyor", "WhatsApp Gizlilik — açık"),
+            CdpBridge.State.NotSetUp => ("○ WhatsApp bağlantısı kurulmamış", "WhatsApp Gizlilik — bağlantı kurulmamış"),
+            CdpBridge.State.WhatsAppClosed => ("○ WhatsApp kapalı — açılınca bağlanır", "WhatsApp Gizlilik — WhatsApp kapalı"),
+            _ => ("○ Bağlanıyor…", "WhatsApp Gizlilik — bağlanıyor"),
         };
         _miStatus.Text = text;
-        _tray.Icon = s == CdpBridge.State.Connected ? _icon : _iconOff;
+        _tray.Icon = connected && !_s.Paused ? _icon : _iconOff;
         _tray.Text = tip;
-        _miSetup.Text = WhatsAppHost.IsSetUp() ? "Kurulumu kaldır" : "Kurulumu yap";
+        _miPause.Text = _s.Paused ? "Gizliliği sürdür" : "Gizliliği duraklat";
+    }
+
+    void TogglePause()
+    {
+        _s.Paused = !_s.Paused;
+        _s.Save();
+        _bridge.Push(_s.Paused ? "Gizlilik duraklatıldı" : "Gizlilik açık");
+        ShowState(_bridge.Current);
+    }
+
+    void SetPanic(bool on)
+    {
+        _panic = on;
+        _miPanic.Checked = on;
+        _bridge.Push(on ? "Panik modu açık" : "Panik modu kapalı");
+    }
+
+    void Changed()
+    {
+        _s.Save();
+        foreach (var r in _refreshers) r();
+        _bridge.Push();
+        ShowState(_bridge.Current);
     }
 
     void BuildMenu()
     {
-        ToolStripMenuItem Toggle(string text, Func<bool> get, Action<bool> set, string? keys = null)
+        ToolStripMenuItem Toggle(string text, Func<bool> get, Action<bool> set)
         {
-            var mi = new ToolStripMenuItem(text) { CheckOnClick = true, Checked = get(), ShortcutKeyDisplayString = keys };
-            mi.CheckedChanged += (_, _) => { set(mi.Checked); _s.Save(); _bridge.Push(); };
+            var mi = new ToolStripMenuItem(text) { Checked = get() };
+            mi.Click += (_, _) => { set(!get()); Changed(); };
+            _refreshers.Add(() => mi.Checked = get());
             return mi;
         }
 
+        ToolStripMenuItem Choice<T>(string text, (string name, T value)[] items, Func<T> get, Action<T> set)
+        {
+            var parent = new ToolStripMenuItem(text);
+            foreach (var (name, value) in items)
+            {
+                var mi = new ToolStripMenuItem(name);
+                mi.Click += (_, _) => { set(value); Changed(); };
+                _refreshers.Add(() => mi.Checked = EqualityComparer<T>.Default.Equals(get(), value));
+                parent.DropDownItems.Add(mi);
+            }
+            return parent;
+        }
+
         _miStatus = new ToolStripMenuItem("…") { Enabled = false };
-        _miSetup = new ToolStripMenuItem("Kurulumu yap", null, async (_, _) => await ToggleSetupAsync());
+        _miPause = new ToolStripMenuItem("Gizliliği duraklat", null, (_, _) => TogglePause())
+        { ShortcutKeyDisplayString = "sol tık", Font = new Font(_menu.Font, FontStyle.Bold) };
+        _miPanic = new ToolStripMenuItem("Panik modu", null, (_, _) => SetPanic(!_panic)) { ShortcutKeyDisplayString = "Ctrl+Alt+H" };
 
-        _miPanic = new ToolStripMenuItem("Panik modu (her şeyi gizle)") { CheckOnClick = true, ShortcutKeyDisplayString = "Ctrl+Alt+H" };
-        _miPanic.CheckedChanged += (_, _) => { _panic = _miPanic.Checked; _bridge.Push(_panic ? "Panik modu açık" : "Panik modu kapalı"); };
-
-        _miChats = Toggle("Sohbet listesini gizle", () => _s.BlurChats, v => _s.BlurChats = v, "Ctrl+Alt+B");
-        _miMessages = Toggle("Eski mesajları gizle", () => _s.BlurMessages, v => _s.BlurMessages = v, "Ctrl+Alt+M");
-        var preview = Toggle("Listede yalnız mesaj önizlemelerini gizle", () => _s.PreviewOnly, v => _s.PreviewOnly = v);
-        var media = Toggle("Fotoğraf ve videoları her zaman gizle", () => _s.AlwaysBlurMedia, v => _s.AlwaysBlurMedia = v);
-        var ctrl = Toggle("Yalnız Ctrl basılıyken üzerine gelince aç", () => _s.RevealWithCtrl, v => _s.RevealWithCtrl = v);
-        var names = Toggle("Sohbet başlığını (isim/foto) gizle", () => _s.HideNames, v => _s.HideNames = v);
-        var unfocus = Toggle("WhatsApp odakta değilken tümünü gizle", () => _s.BlurOnUnfocus, v => _s.BlurOnUnfocus = v);
-
-        var visible = new ToolStripMenuItem("Görünür son mesaj sayısı");
-        foreach (var n in new[] { 1, 3, 5, 10, 20 })
-            visible.DropDownItems.Add(Radio(visible, n.ToString(), n, () => _s.VisibleMessages, v => _s.VisibleMessages = v));
-
-        var strength = new ToolStripMenuItem("Bulanıklık gücü");
-        foreach (var (name, px) in new[] { ("Hafif", 6), ("Orta", 10), ("Güçlü", 16), ("Çok güçlü", 24) })
-            strength.DropDownItems.Add(Radio(strength, name, px, () => _s.BlurAmount, v => _s.BlurAmount = v));
-
-        var idle = new ToolStripMenuItem("Boşta kalınca panik modu");
-        foreach (var (name, min) in new[] { ("Kapalı", 0), ("1 dk", 1), ("3 dk", 3), ("5 dk", 5), ("10 dk", 10) })
-            idle.DropDownItems.Add(Radio(idle, name, min, () => _s.IdleMinutes, v => _s.IdleMinutes = v));
-
-        var autostart = new ToolStripMenuItem("Windows ile başlat") { CheckOnClick = true, Checked = WhatsAppHost.StartWithWindows };
-        autostart.CheckedChanged += (_, _) => WhatsAppHost.StartWithWindows = autostart.Checked;
-
-        _menu.Items.AddRange(new ToolStripItem[]
+        // Seviyeler doğrudan ana menüde: tek tıkla seç.
+        var levelItems = new List<ToolStripItem>();
+        foreach (var (name, lvl, hint) in new[]
         {
-            _miStatus,
-            new ToolStripMenuItem("WhatsApp'ı aç", null, (_, _) => WhatsAppHost.Launch()) { Font = new Font(_menu.Font, FontStyle.Bold) },
+            ("Hafif", Level.Hafif, "yalnız mesaj önizlemeleri ve eski mesajlar"),
+            ("Normal", Level.Normal, "liste + eski mesajlar, odak dışında ve 5 dk boşta gizle"),
+            ("Sıkı", Level.Siki, "her şey, yalnız Ctrl ile açılır, 1 dk boşta gizle"),
+        })
+        {
+            var mi = new ToolStripMenuItem($"Seviye: {name}") { ToolTipText = hint };
+            mi.Click += (_, _) => { ApplyLevel(_s, lvl); Changed(); _bridge.Push($"Seviye: {name}"); };
+            _refreshers.Add(() => mi.Checked = LevelOf(_s) == lvl);
+            levelItems.Add(mi);
+        }
+
+        var adv = new ToolStripMenuItem("Gelişmiş ayarlar");
+        adv.DropDownItems.AddRange(new ToolStripItem[]
+        {
+            Toggle("Sohbet listesini gizle  (Ctrl+Alt+B)", () => _s.BlurChats, v => _s.BlurChats = v),
+            Toggle("Listede yalnız mesaj önizlemelerini gizle", () => _s.PreviewOnly, v => _s.PreviewOnly = v),
+            Toggle("Eski mesajları gizle  (Ctrl+Alt+M)", () => _s.BlurMessages, v => _s.BlurMessages = v),
+            Choice("Görünür son mesaj sayısı", new[] { ("1", 1), ("3", 3), ("5", 5), ("10", 10), ("20", 20) },
+                () => _s.VisibleMessages, v => _s.VisibleMessages = v),
+            Toggle("Fotoğraf ve videoları her zaman gizle", () => _s.AlwaysBlurMedia, v => _s.AlwaysBlurMedia = v),
+            Toggle("Sohbet başlığını (isim/foto) gizle", () => _s.HideNames, v => _s.HideNames = v),
             new ToolStripSeparator(),
-            _miPanic, _miChats, preview, _miMessages, visible, media, names,
+            Toggle("Okuma modu: fare sohbetteyken tüm mesajları aç", () => _s.ReadWholeChat, v => _s.ReadWholeChat = v),
+            Toggle("Yalnız Ctrl basılıyken üzerine gelince aç", () => _s.RevealWithCtrl, v => _s.RevealWithCtrl = v),
+            Toggle("WhatsApp odakta değilken tümünü gizle", () => _s.BlurOnUnfocus, v => _s.BlurOnUnfocus = v),
+            Choice("Boşta kalınca panik modu", new[] { ("Kapalı", 0), ("1 dk", 1), ("3 dk", 3), ("5 dk", 5), ("10 dk", 10) },
+                () => _s.IdleMinutes, v => _s.IdleMinutes = v),
+            Choice("Bulanıklık gücü", new[] { ("Hafif", 6), ("Orta", 10), ("Güçlü", 16), ("Çok güçlü", 24) },
+                () => _s.BlurAmount, v => _s.BlurAmount = v),
             new ToolStripSeparator(),
-            strength, ctrl, unfocus, idle,
-            new ToolStripSeparator(),
-            autostart,
-            new ToolStripSeparator(),
-            _miSetup,
+            Toggle("Windows açılınca başlat", () => WhatsAppHost.StartWithWindows, v => WhatsAppHost.StartWithWindows = v),
             new ToolStripMenuItem("WhatsApp'ı yeniden başlat", null, async (_, _) => await WhatsAppHost.RestartAsync()),
-            new ToolStripMenuItem("Çıkış", null, (_, _) => Close()),
+            new ToolStripMenuItem("WhatsApp bağlantısını kur / onar", null, async (_, _) => await SetUpAsync(confirm: true)),
+            new ToolStripSeparator(),
+            new ToolStripMenuItem("Kaldır…", null, async (_, _) => await UninstallAsync()),
         });
+
+        _menu.Items.Add(_miStatus);
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(_miPause);
+        _menu.Items.Add(_miPanic);
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.AddRange(levelItems.ToArray());
+        _menu.Items.Add(adv);
+        _menu.Items.Add(new ToolStripSeparator());
+        _menu.Items.Add(new ToolStripMenuItem("WhatsApp'ı aç", null, (_, _) => WhatsAppHost.Launch()));
+        _menu.Items.Add(new ToolStripMenuItem("Çıkış", null, (_, _) => Close()));
+
+        _menu.Opening += (_, _) => { foreach (var r in _refreshers) r(); };
+        foreach (var r in _refreshers) r();
     }
 
-    ToolStripMenuItem Radio(ToolStripMenuItem parent, string text, int value, Func<int> get, Action<int> set)
-    {
-        var mi = new ToolStripMenuItem(text) { Checked = get() == value };
-        mi.Click += (_, _) =>
-        {
-            set(value);
-            foreach (ToolStripMenuItem s in parent.DropDownItems) s.Checked = s == mi;
-            _s.Save();
-            _bridge.Push();
-        };
-        return mi;
-    }
-
-    async Task ToggleSetupAsync()
+    async Task SetUpAsync(bool confirm)
     {
         try
         {
-            if (WhatsAppHost.IsSetUp())
+            if (confirm && MessageBox.Show(
+                    "WhatsApp'a yalnız bu bilgisayardan erişilebilen bir hata ayıklama portu " +
+                    $"(127.0.0.1:{WhatsAppHost.Port}) açtırılacak. WhatsApp açıkken bu bilgisayardaki başka bir program da " +
+                    "bu porttan WhatsApp oturumunu okuyabilir.\n\nBir kez yönetici onayı (UAC) istenecek ve WhatsApp yeniden başlatılacak. Devam edilsin mi?",
+                    "WhatsApp Gizlilik", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
+
+            if (!WhatsAppHost.IsSetUp() && !await Task.Run(WhatsAppHost.SetUp))
             {
-                if (!await Task.Run(WhatsAppHost.Remove))
-                {
-                    MessageBox.Show("Kurulum kaldırılamadı (yönetici onayı verilmedi).", "WhatsApp Gizlilik",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                if (MessageBox.Show("Kurulum kaldırıldı. Hata ayıklama portunun kapanması için WhatsApp yeniden başlatılsın mı?",
-                        "WhatsApp Gizlilik", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
-                    await WhatsAppHost.RestartAsync();
+                MessageBox.Show("Bağlantı kurulamadı: yönetici onayı verilmedi.\nSonra tepsi menüsünden " +
+                    "Gelişmiş ayarlar → \"WhatsApp bağlantısını kur / onar\" ile tekrar deneyebilirsin.",
+                    "WhatsApp Gizlilik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
             }
-            else
-            {
-                var r = MessageBox.Show(
-                    "WhatsApp Gizlilik, resmi WhatsApp uygulamasına bağlanmak için ona yalnız bu bilgisayardan " +
-                    $"(127.0.0.1:{WhatsAppHost.Port}) erişilebilen bir hata ayıklama portu açtırır.\n\n" +
-                    "Bilmen gereken: WhatsApp açıkken bu bilgisayarda çalışan başka bir program da bu porta " +
-                    "bağlanıp WhatsApp oturumunu okuyabilir. İstediğin an \"Kurulumu kaldır\" ile geri alınır.\n\n" +
-                    "Ayar Windows'un politika anahtarına yazıldığı için bir kez yönetici onayı (UAC) istenecek.\n\n" +
-                    "Kurulum yapılsın ve WhatsApp yeniden başlatılsın mı?",
-                    "WhatsApp Gizlilik — Kurulum", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-                if (r != DialogResult.Yes) return;
-                if (!await Task.Run(WhatsAppHost.SetUp))
-                {
-                    MessageBox.Show("Kurulum yapılamadı: yönetici onayı verilmedi ya da kayıt defterine yazılamadı.",
-                        "WhatsApp Gizlilik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-                await WhatsAppHost.RestartAsync();
-                _tray.ShowBalloonTip(5000, "WhatsApp Gizlilik", "Kurulum tamam. WhatsApp açılınca bağlanacak.", ToolTipIcon.Info);
-            }
+            await WhatsAppHost.RestartAsync();
         }
         catch (Exception ex)
         {
@@ -250,6 +340,26 @@ public sealed class TrayApp : Form
         {
             ShowState(_bridge.Current);
         }
+    }
+
+    async Task UninstallAsync()
+    {
+        if (MessageBox.Show("WhatsApp Gizlilik kaldırılsın mı?\n\nWhatsApp bağlantısı (hata ayıklama portu), otomatik başlatma " +
+                "ve Başlat menüsü kısayolu silinir, WhatsApp yeniden başlatılır. Yönetici onayı istenecek.",
+                "WhatsApp Gizlilik — Kaldır", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+
+        if (WhatsAppHost.IsSetUp() && !await Task.Run(WhatsAppHost.Remove))
+        {
+            MessageBox.Show("Yönetici onayı verilmediği için WhatsApp bağlantısı kaldırılamadı. Kaldırma iptal edildi.",
+                "WhatsApp Gizlilik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        Installer.Uninstall();
+        _panic = false; _s.Paused = true; // sayfada bulanıklık bırakma
+        try { await _bridge.Push(); } catch { }
+        if (WhatsAppHost.IsRunning()) await WhatsAppHost.RestartAsync();
+        Close();
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -267,13 +377,13 @@ public sealed class TrayApp : Form
         {
             switch ((int)m.WParam)
             {
-                case HK_PANIC: _miPanic.Checked = !_miPanic.Checked; break;
+                case HK_PANIC: SetPanic(!_panic); break;
                 case HK_CHATS:
-                    _miChats.Checked = !_miChats.Checked;
+                    _s.BlurChats = !_s.BlurChats; Changed();
                     _bridge.Push(_s.BlurChats ? "Sohbet listesi gizli" : "Sohbet listesi açık");
                     break;
                 case HK_MESSAGES:
-                    _miMessages.Checked = !_miMessages.Checked;
+                    _s.BlurMessages = !_s.BlurMessages; Changed();
                     _bridge.Push(_s.BlurMessages ? "Eski mesajlar gizli" : "Eski mesajlar açık");
                     break;
             }
@@ -288,7 +398,7 @@ public sealed class TrayApp : Form
         UnregisterHotKey(Handle, HK_CHATS);
         UnregisterHotKey(Handle, HK_MESSAGES);
         _focusTimer.Stop();
-        // Çıkarken WhatsApp'ta blur bırakma: panik/odak katmanını kaldır.
+        // Çıkarken WhatsApp'ta panik/odak katmanı bırakma.
         _panic = false; _unfocused = false;
         try { Task.Run(() => _bridge.Push()).Wait(700); } catch { }
         _tray.Visible = false;

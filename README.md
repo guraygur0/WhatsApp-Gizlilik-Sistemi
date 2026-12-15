@@ -22,48 +22,66 @@ Bu ayar **yalnız WhatsApp'ı** etkiler. Tepsi uygulaması bu yerel porttan (Chr
 
 > **Güvenlik notu:** Port yalnız `127.0.0.1`'den erişilebilir, ama WhatsApp açıkken bu bilgisayarda çalışan **herhangi bir program** bu porta bağlanıp WhatsApp oturumunu okuyabilir. Bilgisayarına güvenmediğin bir yazılım varsa kullanma. Kurulum tepsi menüsündeki **Kurulumu kaldır** ile tamamen geri alınır.
 
-## Özellikler
+## Kullanım
 
-- Sohbet listesini bulanıklaştırma (fareyle üstüne gelince açılır)
-- **Yalnız önizleme modu:** listede kişi adları görünür kalır, yalnız son mesaj önizlemeleri bulanıklaşır
-- Eski mesajları bulanıklaştırma; son **N** mesaj görünür kalır (1 / 3 / 5 / 10 / 20)
-- Fotoğraf ve videoları, görünür mesajlarda da her zaman bulanıklaştırma
-- Sohbet başlığını (isim ve profil fotoğrafı) gizleme
-- **Ctrl ile açma:** fare yanlışlıkla üstte dururken bir şey açılmasın diye, bulanık öğe yalnız Ctrl basılıyken açılır
-- **Panik modu:** tüm pencereyi bir tuşla bulanıklaştırır
-- **Boşta kalınca panik:** 1 / 3 / 5 / 10 dakika klavye ve fare kullanılmazsa panik modu kendiliğinden açılır (geri açmak için `Ctrl+Alt+H`)
-- WhatsApp ön planda değilken her şeyi bulanıklaştırma
-- Bulanıklık gücünü seçme (hafif / orta / güçlü / çok güçlü)
-- Tepsi simgesi bağlıyken renkli, bağlı değilken gri
-- Windows ile birlikte başlatma
-- Ayarlar `%APPDATA%\WhatsAppGizlilik\settings.json` dosyasında saklanır
-- Script güncellenince WhatsApp'ı yeniden başlatmak gerekmez, eski sürüm sayfadan sökülür
+Tepsideki simge (saatin yanında):
+
+- **Sol tık:** gizliliği duraklat / sürdür (evde yalnızken tek tıkla kapat)
+- **Sağ tık:** menü — **Seviye: Hafif / Normal / Sıkı** tek tıkla seçilir, ayrıntılar **Gelişmiş ayarlar** altında
+- Renkli simge = koruma açık · gri = duraklatıldı ya da WhatsApp'a bağlı değil
+
+| Seviye | Ne yapar |
+|---|---|
+| Hafif | Listede yalnız mesaj önizlemeleri ve eski mesajlar bulanık, son 10 mesaj açık |
+| Normal (varsayılan) | Liste ve eski mesajlar bulanık, son 5 mesaj açık; WhatsApp arkadayken ya da 5 dk boşta kalınca tümü gizli |
+| Sıkı | Her şey bulanık (medya ve başlık dahil), yalnız Ctrl basılıyken açılır, 1 dk boşta kalınca tümü gizli |
+
+**Okuma:** fare sohbet alanındayken o sohbetin bütün mesajları açılır, yukarı kaydırarak rahatça okursun. Fare çıkınca ya da WhatsApp arkaya geçince yeniden bulanıklaşır. Mesajlar anında açılır, kapanırken kısa bekler (titreme olmaz). Gelişmiş ayarlardan kapatılırsa her mesaj yalnız kendi üstüne gelince açılır.
 
 ### Kısayollar (her yerde çalışır)
 
 | Kısayol | İş |
 |---|---|
-| `Ctrl+Alt+H` | Panik modunu aç/kapa |
-| `Ctrl+Alt+B` | Sohbet listesi bulanıklığını aç/kapa |
-| `Ctrl+Alt+M` | Eski mesaj bulanıklığını aç/kapa |
+| `Ctrl+Alt+H` | Panik modu: tüm pencereyi bulanıklaştır / aç |
+| `Ctrl+Alt+B` | Sohbet listesi bulanıklığı |
+| `Ctrl+Alt+M` | Eski mesaj bulanıklığı |
+
+### Tüm seçenekler (Gelişmiş ayarlar)
+
+- Sohbet listesini gizle; ya da listede yalnız mesaj önizlemelerini gizle (isimler görünür)
+- Eski mesajları gizle; görünür son mesaj sayısı (1 / 3 / 5 / 10 / 20)
+- Fotoğraf ve videoları her zaman gizle
+- Sohbet başlığını (isim ve profil fotoğrafı) gizle
+- Okuma modu (fare sohbetteyken tüm mesajlar açık)
+- Yalnız Ctrl basılıyken aç
+- WhatsApp odakta değilken tümünü gizle
+- Boşta kalınca panik modu (1 / 3 / 5 / 10 dk)
+- Bulanıklık gücü
+- Windows açılınca başlat, WhatsApp bağlantısını kur / onar, Kaldır
+
+Ayarlar `%APPDATA%\WhatsAppGizlilik\settings.json` dosyasında. Script güncellenince WhatsApp'ı yeniden başlatmak gerekmez.
 
 ## Kurulum
 
-Gerekenler: Windows 10/11, Microsoft Store'dan WhatsApp, [.NET 10 SDK](https://dotnet.microsoft.com/download).
+Gerekenler: Windows 10/11, Microsoft Store'dan WhatsApp, [.NET 10](https://dotnet.microsoft.com/download) (derlemek için SDK).
 
 ```powershell
 cd desktop\WhatsAppGizlilik
-dotnet publish -c Release -r win-x64 --self-contained false -o ..\..\dist
+dotnet publish -c Release -o ..\..\dist
 ..\..\dist\WhatsAppGizlilik.exe
 ```
 
-1. Uygulama sistem tepsisine yerleşir.
-2. Tepsi simgesine sağ tıkla, **Kurulumu yap**'ı seç. Ayar Windows'un politika anahtarına (`HKCU\Software\Policies`) yazıldığı için bir kez yönetici onayı (UAC) istenir. Ardından WhatsApp yeniden başlatılır.
-3. Menünün en üstünde **● Bağlı** yazısı görünürse hazırsın.
+`WhatsAppGizlilik.exe`'yi açınca tek bir pencere sorar. **Evet** dersen:
+
+1. Uygulama `%LOCALAPPDATA%\Programs\WhatsAppGizlilik` klasörüne kurulur ve Başlat menüsüne eklenir.
+2. Windows açılınca kendiliğinden, sessizce başlar.
+3. WhatsApp bağlantısı için bir kez yönetici onayı (UAC) istenir; ayar `HKCU\Software\Policies` altına yazıldığı için gerekir. Ardından WhatsApp yeniden başlatılır.
+
+Yeni bir sürümü aynı şekilde açınca kurulu sürümü günceller.
 
 ## Kaldırma
 
-Tepsi menüsünden **Kurulumu kaldır**'ı seç, WhatsApp'ı yeniden başlat ve uygulamadan çık. **Windows ile başlat** açıksa önce onu kapat.
+Tepsi menüsü → **Gelişmiş ayarlar → Kaldır…** WhatsApp bağlantısını, otomatik başlatmayı, kısayolu ve kurulum klasörünü siler, WhatsApp'ı yeniden başlatır.
 
 ## Bilinen sınırlar
 
