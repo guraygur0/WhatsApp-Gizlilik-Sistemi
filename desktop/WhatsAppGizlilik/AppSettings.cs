@@ -11,10 +11,11 @@ public sealed class AppSettings
     public bool HideNames { get; set; }
     public bool BlurOnUnfocus { get; set; } = true;
     public bool PreviewOnly { get; set; }
-    public bool AlwaysBlurMedia { get; set; }
+    public bool AlwaysBlurMedia { get; set; } = true;
     public bool RevealWithCtrl { get; set; }
-    public int IdleMinutes { get; set; }
+    public int IdleMinutes { get; set; } = 5;
     public bool Paused { get; set; }
+    public int Schema { get; set; }
     public bool ReadWholeChat { get; set; } = true;
 
     public static string Dir { get; } =

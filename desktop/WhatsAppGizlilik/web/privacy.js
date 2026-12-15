@@ -2,7 +2,7 @@
 // Ayarlar yardımcı uygulamadan CDP ile window.__wpg.update(...) çağrısıyla gelir.
 // Seçiciler gerçek WhatsApp Desktop 2.2647 sayfasında ölçüldü (data-testid öncelikli, eski seçiciler yedek).
 (() => {
-    const VERSION = 5;
+    const VERSION = 6;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -70,18 +70,18 @@ body.wpg-blur-msgs.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row
     transition: filter .06s ease-out, opacity .06s ease-out !important;
 }
 
-body.wpg-media #main [role="row"] img,
-body.wpg-media #main [role="row"] video,
-body.wpg-media #main [role="row"] canvas {
+/* Medya (foto, GIF, çıkartma) varsayılan BULANIK doğar; yalnız ölçülüp küçük çıkanlar
+   (emoji, tik, simge < 32 px) .wpg-small ile açık kalır. Yüklenmemiş GIF bir an bile açık görünmez. */
+body.wpg-media #main [role="row"] :is(img, video, canvas, [style*="background-image"]):not(.wpg-small) {
     filter: blur(calc(var(--wpg-blur) * 1.6)) !important;
     transition: filter .1s ease-out .1s !important;
 }
-body.wpg-media:not(.wpg-reveal-ctrl) #main [role="row"]:hover img,
-body.wpg-media:not(.wpg-reveal-ctrl) #main [role="row"]:hover video,
-body.wpg-media:not(.wpg-reveal-ctrl) #main [role="row"]:hover canvas,
-body.wpg-media.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover img,
-body.wpg-media.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover video,
-body.wpg-media.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover canvas { filter: none !important; transition: filter .06s ease-out !important; }
+body.wpg-media:not(.wpg-reveal-ctrl) #main [role="row"]:hover :is(img, video, canvas, [style*="background-image"]):not(.wpg-small),
+body.wpg-media.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover :is(img, video, canvas, [style*="background-image"]):not(.wpg-small),
+body.wpg-media.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"] :is(img, video, canvas, [style*="background-image"]):not(.wpg-small),
+body.wpg-media.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"] :is(img, video, canvas, [style*="background-image"]):not(.wpg-small) {
+    filter: none !important; transition: filter .06s ease-out !important;
+}
 
 body.wpg-panic #app,
 body.wpg-unfocused #app {
@@ -142,7 +142,27 @@ body.wpg-unfocused #app {
             if (c.contains('wpg-keep') !== want) c.toggle('wpg-keep', want);
             if (c.contains('wpg-msg-blur')) c.remove('wpg-msg-blur'); // eski sürümden kalan
         }
+        if (settings.alwaysBlurMedia) markSmallMedia(pane);
     }
+
+    // Emoji/simge gibi küçük görselleri ölç ve açık bırak. Boyutu henüz 0 olanlar (yükleniyor)
+    // bulanık kalır ve yüklenince yeniden ölçülür.
+    const MEDIA = 'img, video, canvas, [style*="background-image"]';
+    function markSmallMedia(pane) {
+        const els = pane.querySelectorAll(`[role="row"] :is(${MEDIA}):not([data-wpg-m])`);
+        for (const el of els) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) continue; // henüz yüklenmedi
+            el.setAttribute('data-wpg-m', '1');
+            if (r.width < 32 && r.height < 32) el.classList.add('wpg-small');
+        }
+    }
+    const onMediaLoad = (e) => {
+        const t = e.target;
+        if (t && t.matches && t.matches('img, video') && t.closest('#main')) schedule();
+    };
+    document.addEventListener('load', onMediaLoad, true);
+    document.addEventListener('loadedmetadata', onMediaLoad, true);
 
     let badgeTimer = null;
     function badge(text) {
@@ -188,6 +208,8 @@ body.wpg-unfocused #app {
         window.removeEventListener('keydown', onKey, true);
         window.removeEventListener('keyup', onKey, true);
         window.removeEventListener('blur', onBlur);
+        document.removeEventListener('load', onMediaLoad, true);
+        document.removeEventListener('loadedmetadata', onMediaLoad, true);
         clearTimeout(timer); timer = null;
     }
 

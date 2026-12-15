@@ -51,7 +51,7 @@ public sealed class TrayApp : Form
                 break;
             case Level.Normal:
                 s.BlurChats = true; s.PreviewOnly = false; s.BlurMessages = true; s.VisibleMessages = 5;
-                s.AlwaysBlurMedia = false; s.HideNames = false; s.RevealWithCtrl = false;
+                s.AlwaysBlurMedia = true; s.HideNames = false; s.RevealWithCtrl = false;
                 s.BlurOnUnfocus = true; s.IdleMinutes = 5; s.BlurAmount = 10; s.ReadWholeChat = true;
                 break;
             case Level.Siki:
@@ -68,14 +68,16 @@ public sealed class TrayApp : Form
         {
             var t = new AppSettings();
             ApplyLevel(t, l);
-            if (t.BlurChats == s.BlurChats && t.PreviewOnly == s.PreviewOnly && t.BlurMessages == s.BlurMessages &&
-                t.VisibleMessages == s.VisibleMessages && t.AlwaysBlurMedia == s.AlwaysBlurMedia && t.HideNames == s.HideNames &&
-                t.RevealWithCtrl == s.RevealWithCtrl && t.BlurOnUnfocus == s.BlurOnUnfocus && t.IdleMinutes == s.IdleMinutes &&
-                t.BlurAmount == s.BlurAmount && t.ReadWholeChat == s.ReadWholeChat)
-                return l;
+            if (SameLevel(t, s)) return l;
         }
         return Level.Ozel;
     }
+
+    static bool SameLevel(AppSettings t, AppSettings s) =>
+               t.BlurChats == s.BlurChats && t.PreviewOnly == s.PreviewOnly && t.BlurMessages == s.BlurMessages &&
+                t.VisibleMessages == s.VisibleMessages && t.AlwaysBlurMedia == s.AlwaysBlurMedia && t.HideNames == s.HideNames &&
+                t.RevealWithCtrl == s.RevealWithCtrl && t.BlurOnUnfocus == s.BlurOnUnfocus && t.IdleMinutes == s.IdleMinutes &&
+                t.BlurAmount == s.BlurAmount && t.ReadWholeChat == s.ReadWholeChat;
 
     readonly AppSettings _s = AppSettings.Load();
     readonly NotifyIcon _tray = new();
@@ -98,6 +100,7 @@ public sealed class TrayApp : Form
         Location = new Point(-32000, -32000);
         CreateHandle(); // görünmez kalsa da kısayollar ve BeginInvoke için tutamaç gerekir
 
+        MigrateSettings();
         _icon = LoadIcon();
         _iconOff = Grayscale(_icon);
         BuildMenu();
@@ -145,6 +148,21 @@ public sealed class TrayApp : Form
             BeginInvoke(() => _tray.ShowBalloonTip(8000, "WhatsApp Gizlilik",
                 "WhatsApp bağlantısı kurulmamış. Kurmak için buraya tıkla.", ToolTipIcon.Info));
         }
+    }
+
+    /// Ayar şeması değişince eski seviyedeki kullanıcıyı yeni seviyesine taşı.
+    void MigrateSettings()
+    {
+        if (_s.Schema >= 1) return;
+        // 2.2'deki Normal = bugünkü Normal'den yalnız medya farkı: o kullanıcıyı yeni Normal'e al.
+        var oldNormal = new AppSettings();
+        ApplyLevel(oldNormal, Level.Normal);
+        oldNormal.AlwaysBlurMedia = false;
+        // 2.1/2.2 ilk açılış varsayılanları (hiç seviye seçilmemiş): boşta panik kapalı, medya açık.
+        var oldDefault = new AppSettings { AlwaysBlurMedia = false, IdleMinutes = 0 };
+        if (SameLevel(_s, oldNormal) || SameLevel(_s, oldDefault)) ApplyLevel(_s, Level.Normal);
+        _s.Schema = 1;
+        _s.Save();
     }
 
     void CheckFocus()
@@ -281,7 +299,7 @@ public sealed class TrayApp : Form
         foreach (var (name, lvl, hint) in new[]
         {
             ("Hafif", Level.Hafif, "yalnız mesaj önizlemeleri ve eski mesajlar"),
-            ("Normal", Level.Normal, "liste + eski mesajlar, odak dışında ve 5 dk boşta gizle"),
+            ("Normal", Level.Normal, "liste, eski mesajlar ve tüm medya; odak dışında ve 5 dk boşta gizle"),
             ("Sıkı", Level.Siki, "her şey, yalnız Ctrl ile açılır, 1 dk boşta gizle"),
         })
         {
@@ -299,7 +317,7 @@ public sealed class TrayApp : Form
             Toggle("Eski mesajları gizle  (Ctrl+Alt+M)", () => _s.BlurMessages, v => _s.BlurMessages = v),
             Choice("Görünür son mesaj sayısı", new[] { ("1", 1), ("3", 3), ("5", 5), ("10", 10), ("20", 20) },
                 () => _s.VisibleMessages, v => _s.VisibleMessages = v),
-            Toggle("Fotoğraf ve videoları her zaman gizle", () => _s.AlwaysBlurMedia, v => _s.AlwaysBlurMedia = v),
+            Toggle("Fotoğraf, GIF ve çıkartmaları her zaman gizle", () => _s.AlwaysBlurMedia, v => _s.AlwaysBlurMedia = v),
             Toggle("Sohbet başlığını (isim/foto) gizle", () => _s.HideNames, v => _s.HideNames = v),
             new ToolStripSeparator(),
             Toggle("Okuma modu: fare sohbetteyken tüm mesajları aç", () => _s.ReadWholeChat, v => _s.ReadWholeChat = v),

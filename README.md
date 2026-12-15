@@ -33,7 +33,7 @@ Tepsideki simge (saatin yanında):
 | Seviye | Ne yapar |
 |---|---|
 | Hafif | Listede yalnız mesaj önizlemeleri ve eski mesajlar bulanık, son 10 mesaj açık |
-| Normal (varsayılan) | Liste ve eski mesajlar bulanık, son 5 mesaj açık; WhatsApp arkadayken ya da 5 dk boşta kalınca tümü gizli |
+| Normal (varsayılan) | Liste ve eski mesajlar bulanık, son 5 mesajın yazısı açık; fotoğraf, GIF ve çıkartmalar her zaman bulanık; WhatsApp arkadayken ya da 5 dk boşta kalınca tümü gizli |
 | Sıkı | Her şey bulanık (medya ve başlık dahil), yalnız Ctrl basılıyken açılır, 1 dk boşta kalınca tümü gizli |
 
 **Okuma:** fare sohbet alanındayken o sohbetin bütün mesajları açılır, yukarı kaydırarak rahatça okursun. Fare çıkınca ya da WhatsApp arkaya geçince yeniden bulanıklaşır. Mesajlar anında açılır, kapanırken kısa bekler (titreme olmaz). Gelişmiş ayarlardan kapatılırsa her mesaj yalnız kendi üstüne gelince açılır.
@@ -50,7 +50,7 @@ Tepsideki simge (saatin yanında):
 
 - Sohbet listesini gizle; ya da listede yalnız mesaj önizlemelerini gizle (isimler görünür)
 - Eski mesajları gizle; görünür son mesaj sayısı (1 / 3 / 5 / 10 / 20)
-- Fotoğraf ve videoları her zaman gizle
+- Fotoğraf, video, GIF ve çıkartmaları her zaman gizle (emoji ve simgeler açık kalır)
 - Sohbet başlığını (isim ve profil fotoğrafı) gizle
 - Okuma modu (fare sohbetteyken tüm mesajlar açık)
 - Yalnız Ctrl basılıyken aç
