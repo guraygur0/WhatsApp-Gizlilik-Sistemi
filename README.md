@@ -58,7 +58,7 @@ Tepsideki simge (saatin yanında):
 - Okuma modu (fare sohbetteyken tüm mesajlar açık)
 - Yalnız Ctrl basılıyken aç
 - WhatsApp odakta değilken tümünü gizle
-- Boşta kalınca panik modu (1 / 3 / 5 / 10 dk)
+- Boşta kalınca panik modu (1 / 3 / 5 / 10 dk): fareyi oynatınca ya da bir tuşa basınca kendiliğinden kalkar (ekran koruyucu gibi); elle açılan panik yalnız `Ctrl+Alt+H` ile kapanır
 - Bulanıklık gücü
 - Windows açılınca başlat, WhatsApp bağlantısını kur / onar, Kaldır
 

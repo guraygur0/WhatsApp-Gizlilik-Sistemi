@@ -89,6 +89,7 @@ public sealed class TrayApp : Form
     string? _problem;
     readonly List<Action> _refreshers = new(); // menüyü ayarlardan yeniden okuyanlar
     bool _panic, _unfocused;
+    bool _idlePanic; // panik boşta kalındığı için mi açıldı (girdi gelince kendiliğinden kapanır)
 
     ToolStripMenuItem _miStatus = null!, _miPause = null!, _miPanic = null!;
 
@@ -122,8 +123,16 @@ public sealed class TrayApp : Form
         _focusTimer.Tick += (_, _) =>
         {
             // Boşta kalınca panik: geri dönünce Ctrl+Alt+H ya da menüyle açılır.
-            if (_s.IdleMinutes > 0 && !_s.Paused && !_panic && IdleTime() >= TimeSpan.FromMinutes(_s.IdleMinutes))
-                SetPanic(true);
+            // Boşta kalınca panik; geri dönünce (fare/klavye) ekran koruyucu gibi kendiliğinden kalkar.
+            // Elle açılan panik yalnız Ctrl+Alt+H / menüyle kapanır.
+            var idle = IdleTime();
+            if (_s.IdleMinutes > 0 && !_s.Paused && !_panic && idle >= TimeSpan.FromMinutes(_s.IdleMinutes))
+            {
+                SetPanic(true, "Boşta kalındı — fareyi oynatınca açılır");
+                _idlePanic = true;
+            }
+            else if (_idlePanic && idle < TimeSpan.FromSeconds(2))
+                SetPanic(false, "Hoş geldin");
 
             CheckFocus();
         };
@@ -308,11 +317,12 @@ public sealed class TrayApp : Form
         ShowState(_bridge.Current);
     }
 
-    void SetPanic(bool on)
+    void SetPanic(bool on, string? note = null)
     {
+        _idlePanic = false;
         _panic = on;
         _miPanic.Checked = on;
-        _bridge.Push(on ? "Panik modu açık" : "Panik modu kapalı");
+        _bridge.Push(note ?? (on ? "Panik modu açık" : "Panik modu kapalı"));
     }
 
     void Changed()
