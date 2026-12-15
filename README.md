@@ -25,13 +25,19 @@ Bu ayar **yalnız WhatsApp'ı** etkiler. Tepsi uygulaması bu yerel porttan (Chr
 ## Özellikler
 
 - Sohbet listesini bulanıklaştırma (fareyle üstüne gelince açılır)
+- **Yalnız önizleme modu:** listede kişi adları görünür kalır, yalnız son mesaj önizlemeleri bulanıklaşır
 - Eski mesajları bulanıklaştırma; son **N** mesaj görünür kalır (1 / 3 / 5 / 10 / 20)
-- Sohbet başlığını (isim ve fotoğraf) gizleme
+- Fotoğraf ve videoları, görünür mesajlarda da her zaman bulanıklaştırma
+- Sohbet başlığını (isim ve profil fotoğrafı) gizleme
+- **Ctrl ile açma:** fare yanlışlıkla üstte dururken bir şey açılmasın diye, bulanık öğe yalnız Ctrl basılıyken açılır
 - **Panik modu:** tüm pencereyi bir tuşla bulanıklaştırır
+- **Boşta kalınca panik:** 1 / 3 / 5 / 10 dakika klavye ve fare kullanılmazsa panik modu kendiliğinden açılır (geri açmak için `Ctrl+Alt+H`)
 - WhatsApp ön planda değilken her şeyi bulanıklaştırma
 - Bulanıklık gücünü seçme (hafif / orta / güçlü / çok güçlü)
+- Tepsi simgesi bağlıyken renkli, bağlı değilken gri
 - Windows ile birlikte başlatma
 - Ayarlar `%APPDATA%\WhatsAppGizlilik\settings.json` dosyasında saklanır
+- Script güncellenince WhatsApp'ı yeniden başlatmak gerekmez, eski sürüm sayfadan sökülür
 
 ### Kısayollar (her yerde çalışır)
 

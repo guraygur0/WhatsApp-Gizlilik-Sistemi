@@ -10,6 +10,10 @@ public sealed class AppSettings
     public int BlurAmount { get; set; } = 10;
     public bool HideNames { get; set; }
     public bool BlurOnUnfocus { get; set; } = true;
+    public bool PreviewOnly { get; set; }
+    public bool AlwaysBlurMedia { get; set; }
+    public bool RevealWithCtrl { get; set; }
+    public int IdleMinutes { get; set; }
 
     public static string Dir { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WhatsAppGizlilik");

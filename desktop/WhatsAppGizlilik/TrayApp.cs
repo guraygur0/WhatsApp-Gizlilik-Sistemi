@@ -16,13 +16,23 @@ public sealed class TrayApp : Form
 
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+    [StructLayout(LayoutKind.Sequential)] struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+    /// Sistem genelinde son klavye/fare girdisinden bu yana geçen süre.
+    static TimeSpan IdleTime()
+    {
+        var li = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
+        if (!GetLastInputInfo(ref li)) return TimeSpan.Zero;
+        return TimeSpan.FromMilliseconds(unchecked((uint)Environment.TickCount - li.dwTime));
+    }
 
     readonly AppSettings _s = AppSettings.Load();
     readonly NotifyIcon _tray = new();
     readonly ContextMenuStrip _menu = new();
     readonly System.Windows.Forms.Timer _focusTimer = new() { Interval = 250 };
     readonly CdpBridge _bridge;
-    readonly Icon _icon;
+    readonly Icon _icon, _iconOff;
     bool _panic, _unfocused;
 
     ToolStripMenuItem _miStatus = null!, _miSetup = null!, _miChats = null!, _miMessages = null!, _miPanic = null!;
@@ -38,8 +48,9 @@ public sealed class TrayApp : Form
         CreateHandle(); // görünmez kalsa da kısayollar ve BeginInvoke için tutamaç gerekir
 
         _icon = LoadIcon();
+        _iconOff = Grayscale(_icon);
         BuildMenu();
-        _tray.Icon = _icon;
+        _tray.Icon = _iconOff;
         _tray.Text = "WhatsApp Gizlilik";
         _tray.ContextMenuStrip = _menu;
         _tray.Visible = true;
@@ -52,6 +63,10 @@ public sealed class TrayApp : Form
 
         _focusTimer.Tick += (_, _) =>
         {
+            // Boşta kalınca panik: geri dönünce Ctrl+Alt+H ya da menüyle açılır.
+            if (_s.IdleMinutes > 0 && !_panic && IdleTime() >= TimeSpan.FromMinutes(_s.IdleMinutes))
+                _miPanic.Checked = true;
+
             bool unf = !WhatsAppHost.IsForeground();
             if (unf == _unfocused) return;
             _unfocused = unf;
@@ -72,6 +87,20 @@ public sealed class TrayApp : Form
         return st != null ? new Icon(st) : SystemIcons.Application;
     }
 
+    static Icon Grayscale(Icon src)
+    {
+        using var bmp = src.ToBitmap();
+        var g = new Bitmap(bmp.Width, bmp.Height);
+        for (int y = 0; y < bmp.Height; y++)
+            for (int x = 0; x < bmp.Width; x++)
+            {
+                var c = bmp.GetPixel(x, y);
+                int l = (int)(c.R * .3 + c.G * .59 + c.B * .11);
+                g.SetPixel(x, y, Color.FromArgb(c.A / 2, l, l, l));
+            }
+        return Icon.FromHandle(g.GetHicon());
+    }
+
     static string LoadScript()
     {
         using var st = Assembly.GetExecutingAssembly().GetManifestResourceStream("privacy.js")!;
@@ -82,6 +111,9 @@ public sealed class TrayApp : Form
     string SettingsJson() => JsonSerializer.Serialize(new
     {
         blurChats = _s.BlurChats,
+        previewOnly = _s.PreviewOnly,
+        alwaysBlurMedia = _s.AlwaysBlurMedia,
+        revealWithCtrl = _s.RevealWithCtrl,
         blurMessages = _s.BlurMessages,
         visibleMessages = _s.VisibleMessages,
         blurAmount = _s.BlurAmount,
@@ -100,6 +132,7 @@ public sealed class TrayApp : Form
             _ => ("○ Bekleniyor (WhatsApp'ı yeniden başlat)", "WhatsApp Gizlilik — bekleniyor"),
         };
         _miStatus.Text = text;
+        _tray.Icon = s == CdpBridge.State.Connected ? _icon : _iconOff;
         _tray.Text = tip;
         _miSetup.Text = WhatsAppHost.IsSetUp() ? "Kurulumu kaldır" : "Kurulumu yap";
     }
@@ -121,6 +154,9 @@ public sealed class TrayApp : Form
 
         _miChats = Toggle("Sohbet listesini gizle", () => _s.BlurChats, v => _s.BlurChats = v, "Ctrl+Alt+B");
         _miMessages = Toggle("Eski mesajları gizle", () => _s.BlurMessages, v => _s.BlurMessages = v, "Ctrl+Alt+M");
+        var preview = Toggle("Listede yalnız mesaj önizlemelerini gizle", () => _s.PreviewOnly, v => _s.PreviewOnly = v);
+        var media = Toggle("Fotoğraf ve videoları her zaman gizle", () => _s.AlwaysBlurMedia, v => _s.AlwaysBlurMedia = v);
+        var ctrl = Toggle("Yalnız Ctrl basılıyken üzerine gelince aç", () => _s.RevealWithCtrl, v => _s.RevealWithCtrl = v);
         var names = Toggle("Sohbet başlığını (isim/foto) gizle", () => _s.HideNames, v => _s.HideNames = v);
         var unfocus = Toggle("WhatsApp odakta değilken tümünü gizle", () => _s.BlurOnUnfocus, v => _s.BlurOnUnfocus = v);
 
@@ -132,6 +168,10 @@ public sealed class TrayApp : Form
         foreach (var (name, px) in new[] { ("Hafif", 6), ("Orta", 10), ("Güçlü", 16), ("Çok güçlü", 24) })
             strength.DropDownItems.Add(Radio(strength, name, px, () => _s.BlurAmount, v => _s.BlurAmount = v));
 
+        var idle = new ToolStripMenuItem("Boşta kalınca panik modu");
+        foreach (var (name, min) in new[] { ("Kapalı", 0), ("1 dk", 1), ("3 dk", 3), ("5 dk", 5), ("10 dk", 10) })
+            idle.DropDownItems.Add(Radio(idle, name, min, () => _s.IdleMinutes, v => _s.IdleMinutes = v));
+
         var autostart = new ToolStripMenuItem("Windows ile başlat") { CheckOnClick = true, Checked = WhatsAppHost.StartWithWindows };
         autostart.CheckedChanged += (_, _) => WhatsAppHost.StartWithWindows = autostart.Checked;
 
@@ -140,10 +180,11 @@ public sealed class TrayApp : Form
             _miStatus,
             new ToolStripMenuItem("WhatsApp'ı aç", null, (_, _) => WhatsAppHost.Launch()) { Font = new Font(_menu.Font, FontStyle.Bold) },
             new ToolStripSeparator(),
-            _miPanic, _miChats, _miMessages, names,
-            visible, strength,
+            _miPanic, _miChats, preview, _miMessages, visible, media, names,
             new ToolStripSeparator(),
-            unfocus, autostart,
+            strength, ctrl, unfocus, idle,
+            new ToolStripSeparator(),
+            autostart,
             new ToolStripSeparator(),
             _miSetup,
             new ToolStripMenuItem("WhatsApp'ı yeniden başlat", null, async (_, _) => await WhatsAppHost.RestartAsync()),
