@@ -2,7 +2,7 @@
 // Ayarlar yardımcı uygulamadan CDP ile window.__wpg.update(...) çağrısıyla gelir.
 // Seçiciler gerçek WhatsApp Desktop 2.2647 sayfasında ölçüldü (data-testid öncelikli, eski seçiciler yedek).
 (() => {
-    const VERSION = 6;
+    const VERSION = 7;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -20,6 +20,7 @@
         hideNames: false,       // açık sohbetin başlığı (isim + foto)
         revealWithCtrl: false,  // true: yalnız Ctrl basılıyken üzerine gelince açılır
         readWholeChat: true,    // true: fare sohbet alanındayken tüm mesajlar açılır (okuma modu)
+        showAuthors: true,      // true: bulanık mesajlarda gönderen adı (ve balon dışı profil resmi) açık
         panic: false,
         unfocused: false,
     };
@@ -56,16 +57,36 @@ ${blurRule('body.wpg-hide-names', HEADER, 'var(--wpg-blur)')}
 ${revealRule('.wpg-hide-names', HEADER)}
 
 /* Mesajlar varsayılan BULANIK doğar; yalnız son N mesaj .wpg-keep ile açılır.
-   Böylece yukarı kaydırınca yüklenen eski mesajlar bir an bile açık görünmez. */
-body.wpg-blur-msgs #main [role="row"]:not(.wpg-keep) {
+   Böylece yukarı kaydırınca yüklenen eski mesajlar bir an bile açık görünmez.
+   İsim modu (wpg-authors): satır yerine balonun parçaları bulanıklaşır; gönderen adına giden yol
+   (.wpg-has-author) açık kalır, yoldaki kardeşler .wpg-bl ile bulanıklaşır. İşaretlenene dek
+   balonun tamamı bulanık kalır. Balonsuz satırlar (sistem mesajı) tamamen bulanık. */
+body.wpg-blur-msgs:not(.wpg-authors) #main [role="row"]:not(.wpg-keep) {
     filter: blur(calc(var(--wpg-blur) * .8)) !important;
     opacity: .6;
     transition: filter .1s ease-out .1s, opacity .1s ease-out .1s !important; /* kapanırken çok kısa bekle: titreme yok */
 }
-body.wpg-blur-msgs:not(.wpg-reveal-ctrl) #main [role="row"]:not(.wpg-keep):hover,
-body.wpg-blur-msgs.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:not(.wpg-keep):hover,
-body.wpg-blur-msgs.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"]:not(.wpg-keep),
-body.wpg-blur-msgs.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not(.wpg-keep) {
+body.wpg-blur-msgs:not(.wpg-authors):not(.wpg-reveal-ctrl) #main [role="row"]:not(.wpg-keep):hover,
+body.wpg-blur-msgs:not(.wpg-authors).wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:not(.wpg-keep):hover,
+body.wpg-blur-msgs:not(.wpg-authors).wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"]:not(.wpg-keep),
+body.wpg-blur-msgs:not(.wpg-authors).wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not(.wpg-keep) {
+    filter: none !important; opacity: 1 !important;
+    transition: filter .06s ease-out, opacity .06s ease-out !important;
+}
+body.wpg-blur-msgs.wpg-authors #main [role="row"]:not(.wpg-keep) :is([data-testid="msg-container"]:not(.wpg-has-author), .wpg-bl),
+body.wpg-blur-msgs.wpg-authors #main [role="row"]:not(.wpg-keep):not(:has([data-testid="msg-container"])) {
+    filter: blur(calc(var(--wpg-blur) * .8)) !important;
+    opacity: .6;
+    transition: filter .1s ease-out .1s, opacity .1s ease-out .1s !important; /* kapanırken çok kısa bekle: titreme yok */
+}
+body.wpg-blur-msgs.wpg-authors:not(.wpg-reveal-ctrl) #main [role="row"]:not(.wpg-keep):hover :is([data-testid="msg-container"]:not(.wpg-has-author), .wpg-bl),
+body.wpg-blur-msgs.wpg-authors.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:not(.wpg-keep):hover :is([data-testid="msg-container"]:not(.wpg-has-author), .wpg-bl),
+body.wpg-blur-msgs.wpg-authors.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"]:not(.wpg-keep) :is([data-testid="msg-container"]:not(.wpg-has-author), .wpg-bl),
+body.wpg-blur-msgs.wpg-authors.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not(.wpg-keep) :is([data-testid="msg-container"]:not(.wpg-has-author), .wpg-bl),
+body.wpg-blur-msgs.wpg-authors:not(.wpg-reveal-ctrl) #main [role="row"]:not(.wpg-keep):not(:has([data-testid="msg-container"])):hover,
+body.wpg-blur-msgs.wpg-authors.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:not(.wpg-keep):not(:has([data-testid="msg-container"])):hover,
+body.wpg-blur-msgs.wpg-authors.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"]:not(.wpg-keep):not(:has([data-testid="msg-container"])),
+body.wpg-blur-msgs.wpg-authors.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not(.wpg-keep):not(:has([data-testid="msg-container"])) {
     filter: none !important; opacity: 1 !important;
     transition: filter .06s ease-out, opacity .06s ease-out !important;
 }
@@ -126,6 +147,7 @@ body.wpg-unfocused #app {
         b.toggle('wpg-media', !!settings.alwaysBlurMedia);
         b.toggle('wpg-reveal-ctrl', !!settings.revealWithCtrl);
         b.toggle('wpg-read-chat', !!settings.readWholeChat);
+        b.toggle('wpg-authors', !!settings.showAuthors);
         b.toggle('wpg-panic', !!settings.panic);
         b.toggle('wpg-unfocused', !!settings.unfocused);
         b.toggle('wpg-blur-msgs', !!settings.blurMessages);
@@ -143,6 +165,7 @@ body.wpg-unfocused #app {
             if (c.contains('wpg-msg-blur')) c.remove('wpg-msg-blur'); // eski sürümden kalan
         }
         if (settings.alwaysBlurMedia) markSmallMedia(pane);
+        if (settings.showAuthors) markAuthors(pane);
     }
 
     // Emoji/simge gibi küçük görselleri ölç ve açık bırak. Boyutu henüz 0 olanlar (yükleniyor)
@@ -157,6 +180,22 @@ body.wpg-unfocused #app {
             if (r.width < 32 && r.height < 32) el.classList.add('wpg-small');
         }
     }
+    // Gönderen adını açık bırak: balondan isme giden yolun dışındaki her kardeşi bulanıklaştır.
+    function markAuthors(pane) {
+        const boxes = pane.querySelectorAll('[role="row"] [data-testid="msg-container"]:not([data-wpg-a])');
+        for (const mc of boxes) {
+            mc.setAttribute('data-wpg-a', '1');
+            const author = mc.querySelector('[data-testid="author"]');
+            if (!author) continue; // isim yok: balonun tamamı bulanık kalır
+            for (let node = author; node && node !== mc; node = node.parentElement) {
+                const parent = node.parentElement;
+                if (!parent) break;
+                for (const sib of parent.children) if (sib !== node) sib.classList.add('wpg-bl');
+            }
+            mc.classList.add('wpg-has-author');
+        }
+    }
+
     const onMediaLoad = (e) => {
         const t = e.target;
         if (t && t.matches && t.matches('img, video') && t.closest('#main')) schedule();

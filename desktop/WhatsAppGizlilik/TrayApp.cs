@@ -47,17 +47,17 @@ public sealed class TrayApp : Form
             case Level.Hafif:
                 s.BlurChats = true; s.PreviewOnly = true; s.BlurMessages = true; s.VisibleMessages = 10;
                 s.AlwaysBlurMedia = false; s.HideNames = false; s.RevealWithCtrl = false;
-                s.BlurOnUnfocus = false; s.IdleMinutes = 0; s.BlurAmount = 6; s.ReadWholeChat = true;
+                s.BlurOnUnfocus = false; s.IdleMinutes = 0; s.BlurAmount = 6; s.ReadWholeChat = true; s.ShowAuthors = true;
                 break;
             case Level.Normal:
                 s.BlurChats = true; s.PreviewOnly = false; s.BlurMessages = true; s.VisibleMessages = 5;
                 s.AlwaysBlurMedia = true; s.HideNames = false; s.RevealWithCtrl = false;
-                s.BlurOnUnfocus = true; s.IdleMinutes = 5; s.BlurAmount = 10; s.ReadWholeChat = true;
+                s.BlurOnUnfocus = true; s.IdleMinutes = 5; s.BlurAmount = 10; s.ReadWholeChat = true; s.ShowAuthors = true;
                 break;
             case Level.Siki:
                 s.BlurChats = true; s.PreviewOnly = false; s.BlurMessages = true; s.VisibleMessages = 1;
                 s.AlwaysBlurMedia = true; s.HideNames = true; s.RevealWithCtrl = true;
-                s.BlurOnUnfocus = true; s.IdleMinutes = 1; s.BlurAmount = 16; s.ReadWholeChat = false;
+                s.BlurOnUnfocus = true; s.IdleMinutes = 1; s.BlurAmount = 16; s.ReadWholeChat = false; s.ShowAuthors = false;
                 break;
         }
     }
@@ -77,7 +77,7 @@ public sealed class TrayApp : Form
                t.BlurChats == s.BlurChats && t.PreviewOnly == s.PreviewOnly && t.BlurMessages == s.BlurMessages &&
                 t.VisibleMessages == s.VisibleMessages && t.AlwaysBlurMedia == s.AlwaysBlurMedia && t.HideNames == s.HideNames &&
                 t.RevealWithCtrl == s.RevealWithCtrl && t.BlurOnUnfocus == s.BlurOnUnfocus && t.IdleMinutes == s.IdleMinutes &&
-                t.BlurAmount == s.BlurAmount && t.ReadWholeChat == s.ReadWholeChat;
+                t.BlurAmount == s.BlurAmount && t.ReadWholeChat == s.ReadWholeChat && t.ShowAuthors == s.ShowAuthors;
 
     readonly AppSettings _s = AppSettings.Load();
     readonly NotifyIcon _tray = new();
@@ -217,6 +217,7 @@ public sealed class TrayApp : Form
             alwaysBlurMedia = on && _s.AlwaysBlurMedia,
             revealWithCtrl = _s.RevealWithCtrl,
             readWholeChat = _s.ReadWholeChat,
+            showAuthors = _s.ShowAuthors,
             blurMessages = on && _s.BlurMessages,
             visibleMessages = _s.VisibleMessages,
             blurAmount = _s.BlurAmount,
@@ -317,6 +318,7 @@ public sealed class TrayApp : Form
             Toggle("Eski mesajları gizle  (Ctrl+Alt+M)", () => _s.BlurMessages, v => _s.BlurMessages = v),
             Choice("Görünür son mesaj sayısı", new[] { ("1", 1), ("3", 3), ("5", 5), ("10", 10), ("20", 20) },
                 () => _s.VisibleMessages, v => _s.VisibleMessages = v),
+            Toggle("Bulanık mesajlarda gönderen adını göster", () => _s.ShowAuthors, v => _s.ShowAuthors = v),
             Toggle("Fotoğraf, GIF ve çıkartmaları her zaman gizle", () => _s.AlwaysBlurMedia, v => _s.AlwaysBlurMedia = v),
             Toggle("Sohbet başlığını (isim/foto) gizle", () => _s.HideNames, v => _s.HideNames = v),
             new ToolStripSeparator(),

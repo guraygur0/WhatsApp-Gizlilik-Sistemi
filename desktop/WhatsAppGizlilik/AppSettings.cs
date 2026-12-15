@@ -16,6 +16,7 @@ public sealed class AppSettings
     public int IdleMinutes { get; set; } = 5;
     public bool Paused { get; set; }
     public int Schema { get; set; }
+    public bool ShowAuthors { get; set; } = true;
     public bool ReadWholeChat { get; set; } = true;
 
     public static string Dir { get; } =

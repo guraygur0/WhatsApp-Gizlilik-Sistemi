@@ -50,6 +50,7 @@ Tepsideki simge (saatin yanında):
 
 - Sohbet listesini gizle; ya da listede yalnız mesaj önizlemelerini gizle (isimler görünür)
 - Eski mesajları gizle; görünür son mesaj sayısı (1 / 3 / 5 / 10 / 20)
+- Bulanık mesajlarda gönderen adını göster (grup sohbetlerinde kimin yazdığı görünür, ne yazdığı bulanık; Sıkı seviyede kapalı)
 - Fotoğraf, video, GIF ve çıkartmaları her zaman gizle (emoji ve simgeler açık kalır)
 - Sohbet başlığını (isim ve profil fotoğrafı) gizle
 - Okuma modu (fare sohbetteyken tüm mesajlar açık)
