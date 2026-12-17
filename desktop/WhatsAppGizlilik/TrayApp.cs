@@ -90,6 +90,9 @@ public sealed class TrayApp : Form
     readonly List<Action> _refreshers = new(); // menüyü ayarlardan yeniden okuyanlar
     bool _panic, _unfocused;
     bool _idlePanic; // panik boşta kalındığı için mi açıldı (girdi gelince kendiliğinden kapanır)
+    bool _exposePanic; // panik ekran paylaşımı/projektör yüzünden mi açıldı (bitince kendiliğinden kapanır)
+    string? _exposedBy; // şu an ekranı kim gösteriyor (null: kimse)
+    int _tick;
 
     ToolStripMenuItem _miStatus = null!, _miPause = null!, _miPanic = null!;
 
@@ -132,11 +135,20 @@ public sealed class TrayApp : Form
                 _idlePanic = true;
             }
             else if (_idlePanic && idle < TimeSpan.FromSeconds(2))
-                SetPanic(false, "Hoş geldin");
+            {
+                // Hâlâ ekran paylaşılıyorsa açma: panik paylaşım bitince kalkar.
+                if (_exposedBy != null) { _idlePanic = false; _exposePanic = true; }
+                else SetPanic(false, "Hoş geldin");
+            }
+
+            if (++_tick % 4 == 0) CheckExposure(); // 2 sn'de bir
 
             CheckFocus();
         };
         _focusTimer.Start();
+
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+        CheckExposure();
 
         _healthTimer.Tick += async (_, _) => await CheckHealthAsync();
         _healthTimer.Start();
@@ -178,6 +190,55 @@ public sealed class TrayApp : Form
         if (SameLevel(_s, oldNormal) || SameLevel(_s, oldDefault)) ApplyLevel(_s, Level.Normal);
         _s.Schema = 1;
         _s.Save();
+    }
+
+    void OnDisplayChanged(object? sender, EventArgs e)
+    {
+        try { BeginInvoke(CheckExposure); } catch { }
+    }
+
+    /// Ekran başkalarına gösteriliyor mu (paylaşım / yeni ekran)? Başlayınca panik, bitince kendiliğinden kalkar.
+    void CheckExposure()
+    {
+        string? reason = null;
+        try
+        {
+            if (_s.AutoPanicShare) reason = ShareDetector.ActiveShare();
+            if (reason == null && _s.AutoPanicDisplay)
+            {
+                var mons = ShareDetector.ActiveMonitors();
+                if (_s.KnownMonitors.Count == 0)
+                {
+                    // İlk çalışma: şu an bağlı ekranlar senin ekranların.
+                    if (mons.Count > 0) { _s.KnownMonitors = mons.ToList(); _s.Save(); }
+                }
+                else if (mons.Any(m => !_s.KnownMonitors.Contains(m, StringComparer.OrdinalIgnoreCase)))
+                    reason = "yeni ekran / projektör";
+            }
+        }
+        catch (Exception ex) { Log.Error("CheckExposure", ex); return; }
+
+        if (reason == _exposedBy) return;
+        var was = _exposedBy;
+        _exposedBy = reason;
+        if (reason != null && was == null)
+        {
+            Log.Info("GÖSTERİM başladı: " + reason);
+            if (!_s.Paused && !_panic)
+            {
+                SetPanic(true, reason.StartsWith("yeni ekran")
+                    ? "Yeni ekran bağlandı — WhatsApp gizlendi (Ctrl+Alt+H açar)"
+                    : "Ekran paylaşılıyor — WhatsApp gizlendi (Ctrl+Alt+H açar)");
+                _exposePanic = true;
+            }
+            else if (_idlePanic) { _idlePanic = false; _exposePanic = true; }
+        }
+        else if (reason == null)
+        {
+            Log.Info("GÖSTERİM bitti");
+            if (_exposePanic) SetPanic(false, "Paylaşım bitti — WhatsApp açık");
+        }
+        ShowState(_bridge.Current);
     }
 
     /// Sessiz bozulma kontrolü: WhatsApp arayüzü değiştiyse ve koruma çalışmıyorsa uyar.
@@ -298,7 +359,9 @@ public sealed class TrayApp : Form
             CdpBridge.State.WhatsAppClosed => ("○ WhatsApp kapalı — açılınca bağlanır", "WhatsApp Gizlilik — WhatsApp kapalı"),
             _ => ("○ Bağlanıyor…", "WhatsApp Gizlilik — bağlanıyor"),
         };
-        if (connected && !_s.Paused && _problem != null)
+        if (connected && _exposedBy != null && _panic)
+            text = "🔒 Ekran gösteriliyor (" + _exposedBy + ") — WhatsApp gizli";
+        else if (connected && !_s.Paused && _problem != null)
         {
             text = "⚠ Koruma eksik olabilir — " + (_problem.Length > 60 ? _problem[..60] + "…" : _problem);
             tip = "WhatsApp Gizlilik — koruma eksik olabilir";
@@ -320,6 +383,7 @@ public sealed class TrayApp : Form
     void SetPanic(bool on, string? note = null)
     {
         _idlePanic = false;
+        _exposePanic = false;
         _panic = on;
         _miPanic.Checked = on;
         _bridge.Push(note ?? (on ? "Panik modu açık" : "Panik modu kapalı"));
@@ -395,6 +459,13 @@ public sealed class TrayApp : Form
             Toggle("WhatsApp odakta değilken tümünü gizle", () => _s.BlurOnUnfocus, v => _s.BlurOnUnfocus = v),
             Choice("Boşta kalınca panik modu", new[] { ("Kapalı", 0), ("1 dk", 1), ("3 dk", 3), ("5 dk", 5), ("10 dk", 10) },
                 () => _s.IdleMinutes, v => _s.IdleMinutes = v),
+            Toggle("Ekran paylaşılırken gizle (Meet, Teams, Zoom, tarayıcı)", () => _s.AutoPanicShare, v => _s.AutoPanicShare = v),
+            Toggle("Projektör / tanınmayan ekran bağlanınca gizle", () => _s.AutoPanicDisplay, v => _s.AutoPanicDisplay = v),
+            new ToolStripMenuItem("Şu an bağlı ekranları tanıdık say", null, (_, _) =>
+            {
+                _s.KnownMonitors = ShareDetector.ActiveMonitors().ToList(); _s.Save(); CheckExposure();
+                _tray.ShowBalloonTip(4000, "WhatsApp Gizlilik", $"{_s.KnownMonitors.Count} ekran tanıdık sayıldı.", ToolTipIcon.Info);
+            }),
             Choice("Bulanıklık gücü", new[] { ("Hafif", 6), ("Orta", 10), ("Güçlü", 16), ("Çok güçlü", 24) },
                 () => _s.BlurAmount, v => _s.BlurAmount = v),
             new ToolStripSeparator(),
@@ -507,6 +578,7 @@ public sealed class TrayApp : Form
         UnregisterHotKey(Handle, HK_MESSAGES);
         _focusTimer.Stop();
         _healthTimer.Stop();
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
         if (_hookFg != IntPtr.Zero) UnhookWinEvent(_hookFg);
         if (_hookMin != IntPtr.Zero) UnhookWinEvent(_hookMin);
         // Çıkarken WhatsApp'ta panik/odak katmanı bırakma.

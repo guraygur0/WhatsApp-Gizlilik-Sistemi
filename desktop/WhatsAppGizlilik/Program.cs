@@ -23,6 +23,17 @@ static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("AppDomain", e.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, e) => { Log.Error("Task", e.Exception); e.SetObserved(); };
 
+        if (args.Contains("--diag"))
+        {
+            // Tanı: paylaşım/ekran algılayıcının bu makinedeki sonucunu log'a yazar, çıkar.
+            var fails = ShareDetector.SelfTest();
+            Log.Info($"DIAG selftest: {(fails.Count == 0 ? "tamam" : string.Join(" | ", fails))}");
+            Log.Info($"DIAG paylaşım: {ShareDetector.ActiveShare() ?? "yok"}");
+            Log.Info($"DIAG monitörler: {string.Join(", ", ShareDetector.ActiveMonitors())}");
+            Log.Info($"DIAG tanıdık: {string.Join(", ", AppSettings.Load().KnownMonitors)}");
+            return;
+        }
+
         bool autostart = args.Contains("--autostart");
         bool setup = args.Contains("--setup");
 

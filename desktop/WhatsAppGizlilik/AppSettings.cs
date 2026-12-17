@@ -20,6 +20,9 @@ public sealed class AppSettings
     public bool ExemptSelf { get; set; } = true;
     public bool BlurElsewhere { get; set; } = true;
     public bool ReadWholeChat { get; set; } = true;
+    public bool AutoPanicShare { get; set; } = true;   // ekran paylaşılırken gizle
+    public bool AutoPanicDisplay { get; set; } = true; // tanınmayan ekran/projektör bağlanınca gizle
+    public List<string> KnownMonitors { get; set; } = new();
 
     public static string Dir { get; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WhatsAppGizlilik");

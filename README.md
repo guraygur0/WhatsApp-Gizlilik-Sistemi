@@ -59,6 +59,8 @@ Tepsideki simge (saatin yanında):
 - Yalnız Ctrl basılıyken aç
 - WhatsApp odakta değilken tümünü gizle
 - Boşta kalınca panik modu (1 / 3 / 5 / 10 dk): fareyi oynatınca ya da bir tuşa basınca kendiliğinden kalkar (ekran koruyucu gibi); elle açılan panik yalnız `Ctrl+Alt+H` ile kapanır
+- Ekran paylaşılırken gizle (varsayılan açık): Meet, Teams, Zoom ya da tarayıcıdan (Chrome, Edge, Brave, Opera, Firefox) ekran paylaşmaya başlayınca WhatsApp kendiliğinden tamamen gizlenir; paylaşım bitince geri açılır. Göstermek istersen `Ctrl+Alt+H`. Paylaşan uygulamanın "paylaşılıyor" çubuğuna bakar; Discord yayını gibi çubuğu olmayan paylaşımlar algılanmaz
+- Projektör / tanınmayan ekran bağlanınca gizle (varsayılan açık): ilk açılışta bağlı ekranlar tanıdık sayılır; daha önce görülmemiş bir ekran (projektör, toplantı odası TV'si, çoğaltma kipi dahil) bağlanınca gizler, çıkarılınca açar. Yeni monitörünü "Şu an bağlı ekranları tanıdık say" ile ekle
 - Bulanıklık gücü
 - Windows açılınca başlat, WhatsApp bağlantısını kur / onar, Kaldır
 
