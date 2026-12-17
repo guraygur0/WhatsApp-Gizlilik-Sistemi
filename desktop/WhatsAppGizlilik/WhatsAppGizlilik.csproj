@@ -9,7 +9,7 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
     <AssemblyName>WhatsAppGizlilik</AssemblyName>
     <RootNamespace>WhatsAppGizlilik</RootNamespace>
-    <Version>2.6.1</Version>
+    <Version>2.6.2</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>

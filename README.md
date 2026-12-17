@@ -51,7 +51,7 @@ Tepsideki simge (saatin yanında):
 - Sohbet listesini gizle; ya da listede yalnız mesaj önizlemelerini gizle (isimler görünür)
 - Eski mesajları gizle; görünür son mesaj sayısı (1 / 3 / 5 / 10 / 20)
 - Kendime mesaj sohbetini hiç bulanıklaştırma (varsayılan açık)
-- Medya penceresi (tüm sohbetlerin medyası), yıldızlı mesajlar, sohbet içi arama, kişi/grup bilgisi ve görüntüleyicide içeriği gizle; yuvarlak profil fotoğrafları açık kalır
+- Medya penceresi (tüm sohbetlerin medyası), yıldızlı mesajlar, sohbet içi arama ve kişi/grup bilgisinde içeriği gizle; yuvarlak profil fotoğrafları ve kendin açtığın tam ekran fotoğraf/video açık kalır
 - Bulanık mesajlarda gönderen adını göster (grup sohbetlerinde kimin yazdığı görünür, ne yazdığı bulanık; Sıkı seviyede kapalı)
 - Fotoğraf, video, GIF, çıkartma ve belgeleri (dosya adı ve önizleme) her zaman gizle (emoji ve simgeler açık kalır)
 - Sohbet başlığını (isim ve profil fotoğrafı) gizle
