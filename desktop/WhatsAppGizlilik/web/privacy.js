@@ -2,7 +2,7 @@
 // Ayarlar yardımcı uygulamadan CDP ile window.__wpg.update(...) çağrısıyla gelir.
 // Seçiciler gerçek WhatsApp Desktop 2.2647 sayfasında ölçüldü (data-testid öncelikli, eski seçiciler yedek).
 (() => {
-    const VERSION = 12;
+    const VERSION = 13;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -52,8 +52,8 @@
     const CSS = `
 :root {
     --wpg-blur: 10px;
-    --wpg-hide: .3s ease-in-out .08s; /* kapanma: yumuşak; kısa bekleme fare geçerken titremeyi önler */
-    --wpg-show: .18s ease-out;        /* açılma: okumayı bekletmeyecek kadar hızlı */
+    --wpg-hide: .17s cubic-bezier(.2, .7, .3, 1) .02s; /* kapanma: yumuşak; kısa bekleme fare geçerken titremeyi önler */
+    --wpg-show: .1s ease-out;        /* açılma: okumayı bekletmeyecek kadar hızlı */
 }
 ${blurRule('body.wpg-blur-chats:not(.wpg-preview-only)', CHAT_FULL, 'var(--wpg-blur)')}
 ${revealRule('.wpg-blur-chats:not(.wpg-preview-only)', CHAT_FULL)}
@@ -145,7 +145,7 @@ body.wpg-elsewhere [data-testid*="media-viewer"] :is(img, video, canvas, [style*
 
 /* #app adına değil gövdenin tüm çocuklarına bağlı: WhatsApp kök öğeyi değiştirse de, dışarıya
    pencere açsa da panik örter. */
-body > :not(#wpg-badge) { transition: filter .25s ease-in-out; }
+body > :not(#wpg-badge) { transition: filter .15s cubic-bezier(.2, .7, .3, 1); }
 body.wpg-panic > :not(#wpg-badge),
 body.wpg-unfocused > :not(#wpg-badge) { filter: blur(28px) !important; }
 /* Panik anında kapanır: biri yaklaşınca yarım saniye bile görünmesin. Pencere görünmüyorken de geçiş yok:
