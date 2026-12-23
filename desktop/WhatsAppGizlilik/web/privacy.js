@@ -2,7 +2,7 @@
 // Ayarlar yardımcı uygulamadan CDP ile window.__wpg.update(...) çağrısıyla gelir.
 // Seçiciler gerçek WhatsApp Desktop 2.2647 sayfasında ölçüldü (data-testid öncelikli, eski seçiciler yedek).
 (() => {
-    const VERSION = 13;
+    const VERSION = 14;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -95,6 +95,19 @@ body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-read-chat:not(.wpg-reveal-ctrl
 body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not([data-wpg-keep]):not(:has([data-testid="msg-container"])) {
     filter: none !important; opacity: 1 !important;
     transition: filter var(--wpg-show), opacity var(--wpg-show) !important;
+}
+
+/* Alıntı kutusu eski bir mesajı tekrar gösterir: açık kalan son mesajlarda ve yanıt yazarken
+   yazma alanının üstünde de bulanık. Alıntılanan kişinin adı, gönderen adı gibi açık kalır. */
+body.wpg-blur-msgs:not(.wpg-self) #main :is([data-testid="quoted-message"]:not([data-wpg-q-author]), [data-wpg-q-author] [data-wpg-ql]) {
+    filter: blur(calc(var(--wpg-blur) * .8)) !important;
+    transition: filter var(--wpg-hide) !important;
+}
+body.wpg-blur-msgs:not(.wpg-self):not(.wpg-reveal-ctrl) #main :is([role="row"], footer):hover :is([data-testid="quoted-message"]:not([data-wpg-q-author]), [data-wpg-q-author] [data-wpg-ql]),
+body.wpg-blur-msgs:not(.wpg-self).wpg-reveal-ctrl.wpg-ctrl #main :is([role="row"], footer):hover :is([data-testid="quoted-message"]:not([data-wpg-q-author]), [data-wpg-q-author] [data-wpg-ql]),
+body.wpg-blur-msgs:not(.wpg-self).wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover :is([data-testid="quoted-message"]:not([data-wpg-q-author]), [data-wpg-q-author] [data-wpg-ql]),
+body.wpg-blur-msgs:not(.wpg-self).wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover :is([data-testid="quoted-message"]:not([data-wpg-q-author]), [data-wpg-q-author] [data-wpg-ql]) {
+    filter: none !important; transition: filter var(--wpg-show) !important;
 }
 
 /* Başlığın altındaki şerit (sabitlenmiş mesaj): mesaj metnini satırların dışında gösterir. */
@@ -217,6 +230,7 @@ body.wpg-hidden > :not(#wpg-badge) { transition: none !important; }
         }
         if (settings.alwaysBlurMedia) markSmallMedia(pane);
         if (settings.showAuthors) markAuthors(pane);
+        markQuotes(pane);
     }
 
     // Emoji/simge gibi küçük görselleri ölç ve açık bırak. Boyutu henüz 0 olanlar (yükleniyor)
@@ -268,14 +282,26 @@ body.wpg-hidden > :not(#wpg-badge) { transition: none !important; }
                 mark(mc, 'has-author', false); // balonun tamamı bulanık
                 continue;
             }
-            for (let node = author; node && node !== mc; node = node.parentElement) {
-                mark(node, 'bl', false); // yol açık kalmalı
-                const parent = node.parentElement;
-                if (!parent) break;
-                for (const sib of parent.children)
-                    if (sib !== node) mark(sib, 'bl', true);
-            }
+            openPath(mc, author, 'bl');
             mark(mc, 'has-author', true);
+        }
+    }
+    // root'tan name'e giden yol açık kalır, yoldaki kardeşler işaretlenir.
+    function openPath(root, name, attr) {
+        for (let node = name; node && node !== root; node = node.parentElement) {
+            mark(node, attr, false);
+            const parent = node.parentElement;
+            if (!parent) break;
+            for (const sib of parent.children)
+                if (sib !== node) mark(sib, attr, true);
+        }
+    }
+    // Alıntı kutusu: adı yoksa ya da isimler gizliyse tamamı bulanık kalır.
+    function markQuotes(pane) {
+        for (const q of pane.querySelectorAll('[data-testid="quoted-message"]')) {
+            const author = settings.showAuthors ? q.querySelector('[data-testid="author"]') : null;
+            if (author) openPath(q, author, 'ql');
+            mark(q, 'q-author', !!author);
         }
     }
 
@@ -354,6 +380,9 @@ body.wpg-hidden > :not(#wpg-badge) { transition: none !important; }
             const rows = main.querySelectorAll('[role="row"]').length;
             if (msgs.length === 0 && rows === 0 && main.querySelector('[data-testid="conversation-panel-wrapper"] [tabindex]'))
                 p.push('açık sohbette mesaj satırı bulunamadı');
+            // Alıntı kutusu adını değiştirdiyse renk çubuğu tek başına kalır.
+            if ([...main.querySelectorAll('[data-testid="quoted-message-color-bar"]')].some(e => !e.closest('[data-testid="quoted-message"]')))
+                p.push('alıntı kutusu tanınmadı');
             if (settings.blurMessages && !document.body.classList.contains('wpg-self')) {
                 const keep = Math.max(0, settings.visibleMessages | 0);
                 const all = main.querySelectorAll('[role="row"]');

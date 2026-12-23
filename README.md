@@ -62,6 +62,7 @@ Tepsideki simge (saatin yanında):
 - Ekran paylaşılırken gizle (varsayılan açık): Meet, Teams, Zoom ya da tarayıcıdan (Chrome, Edge, Brave, Opera, Firefox) ekran paylaşmaya başlayınca WhatsApp kendiliğinden tamamen gizlenir; paylaşım bitince geri açılır. Göstermek istersen `Ctrl+Alt+H`. Paylaşan uygulamanın "paylaşılıyor" çubuğuna bakar; Discord yayını gibi çubuğu olmayan paylaşımlar algılanmaz
 - Projektör / tanınmayan ekran bağlanınca gizle (varsayılan açık): ilk açılışta bağlı ekranlar tanıdık sayılır; daha önce görülmemiş bir ekran (projektör, toplantı odası TV'si, çoğaltma kipi dahil) bağlanınca gizler, çıkarılınca açar. Yeni monitörünü "Şu an bağlı ekranları tanıdık say" ile ekle
 - Sabitlenmiş mesaj şeridi de eski mesajlarla birlikte gizlenir
+- Yanıtlardaki alıntı kutusu, mesaj son 5'in içinde olsa da gizlenir; yanıt yazarken üstte çıkan alıntı da. Alıntılanan kişinin adı açık kalır
 - Bulanıklık gücü
 - Windows açılınca başlat, WhatsApp bağlantısını kur / onar, Kaldır
 

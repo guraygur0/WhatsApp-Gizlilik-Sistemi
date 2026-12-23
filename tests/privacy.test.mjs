@@ -21,6 +21,9 @@ const chromePath = process.env.CHROME ?? [
 if (!chromePath) throw new Error('Chrome bulunamadı');
 
 const box = 'width:120px;height:120px;display:block';
+// WhatsApp'taki alıntı kutusu: yanıtın içinde ve yazma alanının üstünde aynı yapı.
+const quote = (id) => `<div data-testid="quoted-message" id="q${id}"><div role="button"><span data-testid="quoted-message-color-bar"></span>
+  <div><div><div><span data-testid="author">Alıntılanan</span></div><div><span id="qt${id}">eski metin</span></div></div></div></div></div>`;
 const row = (i, { author = true, media = '' } = {}) => `<div role="row"><div data-testid="conv-msg-${i}">
   <div data-testid="msg-container" id="mc${i}"><div class="wrap">${author ? `<div class="top"><span data-testid="author">Ad</span></div>` : ''}
   <div class="body" id="t${i}">mesaj ${i}</div>${media}</div></div></div></div>`;
@@ -28,7 +31,7 @@ const PAGE = `<div id="mount"><div id="app"><div id="side"><div id="pane-side">l
 <div id="main"><header><span data-testid="conversation-info-header">Grup</span></header>
 <div data-testid="conversation-subheader" id="pin">sabit mesaj</div>
 <div id="rows">${Array.from({ length: 12 }, (_, i) => row(i)).join('')}
-${row(12, { media: `<img id="photo" style="${box}">` })}</div></div></div></div>
+${row(12, { media: `<img id="photo" style="${box}">` })}</div><footer id="foot"></footer></div></div></div>
 <div id="portal">dışarıda açılan pencere</div>`;
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
@@ -97,6 +100,28 @@ try {
         const i = document.createElement('img'); i.id = 'grow'; i.style.cssText = 'width:16px;height:16px;display:block';
         document.querySelector('#t11').append(i); await tick(); const small = !hid('#grow');
         i.style.cssText = '${box}'; i.src = '${PNG}'; await tick(); return small && hid('#grow'); })()`);
+
+    const addQuotes = `(() => { document.querySelector('#t1').insertAdjacentHTML('beforebegin', ${JSON.stringify(quote('old'))});
+        document.querySelector('#t11').insertAdjacentHTML('beforebegin', ${JSON.stringify(quote('new'))});
+        document.querySelector('#foot').innerHTML = ${JSON.stringify(quote('foot'))}; })()`;
+    await fresh();
+    await check('alıntı eklendiği anda bulanık', `(async () => { ${addQuotes}; await null; return hid('#qtnew') && hid('#qtfoot'); })()`);
+    await ev('tick()');
+    await check('son mesajdaki alıntı bulanık', `hid('#qtnew')`);
+    await check('son mesajın kendi metni açık', `hid('#t11')`, false);
+    await check('alıntılanan kişinin adı açık', `hid('#qnew [data-testid="author"]')`, false);
+    await check('yanıt yazarken üstteki alıntı bulanık', `hid('#qtfoot')`);
+    await check('eski mesajdaki alıntı bulanık', `hid('#qtold')`);
+    await check('eski mesajda gönderen adı alıntıyla da açık', `hid('#mc1 .top [data-testid="author"]')`, false);
+    await check('alıntıyla sağlık kontrolü temiz', `window.__wpg.health().ok`);
+    const q = await ev(`(() => { const r = document.querySelector('#t11').getBoundingClientRect(); return [r.x + 5, r.y + 5]; })()`);
+    await mouse(...q); await ev('tick()');
+    await check('fare sohbetteyken alıntılar açık', `hid('#qtnew') || hid('#qtfoot') || hid('#qtold')`, false);
+    await mouse(890, 1390); await ev('tick()');
+    await ev(`window.__wpg.update({ showAuthors: false }); tick()`);
+    await check('isimler gizliyken alıntılanan ad da gizli', `hid('#qnew [data-testid="author"]')`);
+    await ev(`window.__wpg.update({ blurMessages: false }); tick()`);
+    await check('mesaj bulanıklığı kapalıyken alıntı açık', `hid('#qtnew')`, false);
 
     for (const mode of ['panic', 'unfocused']) {
         await fresh({ [mode]: true });
