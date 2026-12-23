@@ -59,14 +59,13 @@ try {
 
     // Her senaryo temiz sayfada başlar.
     const fresh = async (settings = {}) => {
-        await mouse(890, 1390);
         const tree = await send('Page.getFrameTree');
         await send('Page.navigate', { url: 'about:blank' });
         await send('Page.setDocumentContent', { frameId: tree.result.frameTree.frame.id, html: `<!doctype html><body>${PAGE}</body>` });
         await ev(`window.__wpg = undefined; ${script}; window.__wpg.update(${JSON.stringify({ alwaysBlurMedia: true, ...settings })});
             window.hid = (s) => { for (let e = document.querySelector(s); e && e !== document.documentElement; e = e.parentElement)
                 if (getComputedStyle(e).filter.startsWith('blur')) return true; return false; };
-            window.tick = () => new Promise(r => setTimeout(r, 350)); tick();`);
+            window.tick = () => new Promise(r => setTimeout(r, 600)); tick();`);
     };
     const check = async (name, expr, want = true) => {
         const got = await ev(expr);
@@ -105,9 +104,20 @@ try {
         await check(`${mode}: uygulama kökü dışındaki pencere gizli`, `hid('#portal')`);
         await check(`${mode}: sağlık kontrolü temiz`, `window.__wpg.health().ok`);
         await check(`${mode}: kök öğenin adı değişse de gizli`, `(document.querySelector('#app').id = 'yeni', hid('#t11'))`);
-        await ev(`window.__wpg.update({ ${mode}: false })`);
+        await ev(`window.__wpg.update({ ${mode}: false }); tick()`);
         await check(`${mode} kapanınca açılıyor`, `hid('#t11')`, false);
     }
+
+    // Geçiş: odak kaybı yumuşak başlar, panik ilk anda tam bulanıktır.
+    const first = (mode) => `(() => { window.__wpg.update({ ${mode}: true }); return parseFloat(getComputedStyle(document.querySelector('#mount')).filter.slice(5)); })()`;
+    await fresh();
+    await check('odak kaybı yumuşak geçiyor', `${first('unfocused')} < 28`);
+    await ev('tick()');
+    await check('odak kaybı tam bulanıklıkla bitiyor', `getComputedStyle(document.querySelector('#mount')).filter`, 'blur(28px)');
+    await fresh();
+    await check('panik ilk anda tam bulanık', first('panic'), 28);
+    await fresh();
+    await check('pencere gizliyken geçiş beklenmiyor', `(document.body.classList.add('wpg-hidden'), ${first('unfocused')})`, 28);
 
     await fresh();
     const at = await ev(`(() => { const r = document.querySelector('#t11').getBoundingClientRect(); return [r.x + 5, r.y + 5]; })()`);
@@ -120,7 +130,7 @@ try {
 finally {
     clearTimeout(kill);
     const gone = new Promise(r => chrome.on('exit', r));
-    chrome.kill(); await gone;
+    chrome.kill(); await Promise.race([gone, new Promise(r => setTimeout(r, 3000))]);
     try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { }
 }
 console.log(`\n${passed} geçti, ${failed} kaldı`);
