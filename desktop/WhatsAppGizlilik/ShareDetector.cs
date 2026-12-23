@@ -77,6 +77,21 @@ public static class ShareDetector
         return null;
     }
 
+    /// Monitörün modeli ("DISPLAY#GSM5B08"). Kimliğin kalanı takılan porta ve sürücüye göre değişir;
+    /// onunla karşılaştırmak kendi ekranını "yabancı" gösterebilir.
+    public static string Model(string id)
+    {
+        var a = id.Split('#');
+        return a.Length >= 2 ? a[0] + "#" + a[1] : id;
+    }
+
+    /// Tanıdık olmayan bir ekran bağlı mı?
+    public static bool HasUnknownMonitor(IEnumerable<string> active, IEnumerable<string> known)
+    {
+        var k = known.Select(Model).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return active.Any(m => !k.Contains(Model(m)));
+    }
+
     /// Şu an ekran paylaşılıyorsa nedeni, değilse null.
     public static string? ActiveShare()
     {
@@ -155,9 +170,14 @@ public static class ShareDetector
             ("chrome", "Chrome_WidgetWin_1", "Sekme - Google Chrome", 1081, 0x200100, false),
             ("chrome", "Chrome_WidgetWin_1", "Küçük pencere", 63, 0x200100, false),           // üstte değil
         };
-        return cases.Select(x => (x.p, x.c, x.t, x.h, ex: 0, x.want)).Concat(exCases)
+        var fails = new List<string>();
+        var mine = new[] { "DISPLAY#CSO161A#5&268cbed4&0&UID4357" };
+        if (HasUnknownMonitor(new[] { "DISPLAY#CSO161A#4&99&0&UID1" }, mine)) fails.Add("aynı ekran başka portta yabancı sayıldı");
+        if (!HasUnknownMonitor(new[] { mine[0], "DISPLAY#EPS1234#5&1&0&UID2" }, mine)) fails.Add("projektör tanınmadı");
+        fails.AddRange(cases.Select(x => (x.p, x.c, x.t, x.h, ex: 0, x.want)).Concat(exCases)
                     .Where(x => (Classify(x.p, x.c, x.t, x.h, x.ex) != null) != x.want)
-                    .Select(x => $"{x.p}/{x.c}/\"{x.t}\" beklenen={x.want}").ToList();
+                    .Select(x => $"{x.p}/{x.c}/\"{x.t}\" beklenen={x.want}"));
+        return fails;
     }
 
     /// "\\?\DISPLAY#GSM5B08#5&1a2b&0&UID4352#{guid}" → "DISPLAY#GSM5B08#5&1a2b&0&UID4352": aynı monitör hep aynı anahtar.

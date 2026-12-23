@@ -93,6 +93,7 @@ public sealed class TrayApp : Form
     bool _exposePanic; // panik ekran paylaşımı/projektör yüzünden mi açıldı (bitince kendiliğinden kapanır)
     string? _exposedBy; // şu an ekranı kim gösteriyor (null: kimse)
     int _tick;
+    bool _panicKeyOk = true;
 
     ToolStripMenuItem _miStatus = null!, _miPause = null!, _miPanic = null!;
 
@@ -125,7 +126,6 @@ public sealed class TrayApp : Form
 
         _focusTimer.Tick += (_, _) =>
         {
-            // Boşta kalınca panik: geri dönünce Ctrl+Alt+H ya da menüyle açılır.
             // Boşta kalınca panik; geri dönünce (fare/klavye) ekran koruyucu gibi kendiliğinden kalkar.
             // Elle açılan panik yalnız Ctrl+Alt+H / menüyle kapanır.
             var idle = IdleTime();
@@ -158,6 +158,10 @@ public sealed class TrayApp : Form
             WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         _hookMin = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, _winEventProc, 0, 0,
             WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+
+        if (!_panicKeyOk)
+            BeginInvoke(() => _tray.ShowBalloonTip(8000, "Panik kısayolu çalışmıyor",
+                "Ctrl+Alt+H'yi başka bir uygulama kullanıyor. Panik modunu tepsi menüsünden açabilirsin.", ToolTipIcon.Warning));
 
         if (firstRun)
         {
@@ -212,7 +216,7 @@ public sealed class TrayApp : Form
                     // İlk çalışma: şu an bağlı ekranlar senin ekranların.
                     if (mons.Count > 0) { _s.KnownMonitors = mons.ToList(); _s.Save(); }
                 }
-                else if (mons.Any(m => !_s.KnownMonitors.Contains(m, StringComparer.OrdinalIgnoreCase)))
+                else if (ShareDetector.HasUnknownMonitor(mons, _s.KnownMonitors))
                     reason = "yeni ekran / projektör";
             }
         }
@@ -377,6 +381,8 @@ public sealed class TrayApp : Form
         _s.Paused = !_s.Paused;
         _s.Save();
         _bridge.Push(_s.Paused ? "Gizlilik duraklatıldı" : "Gizlilik açık");
+        // Duraklatılmışken paylaşım başladıysa atlanmıştı: sürdürünce hemen gizle.
+        if (!_s.Paused && _exposedBy != null && !_panic) { _exposedBy = null; CheckExposure(); }
         ShowState(_bridge.Current);
     }
 
@@ -545,9 +551,10 @@ public sealed class TrayApp : Form
     {
         base.OnHandleCreated(e);
         const uint mods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
-        RegisterHotKey(Handle, HK_PANIC, mods, (uint)Keys.H);
-        RegisterHotKey(Handle, HK_CHATS, mods, (uint)Keys.B);
-        RegisterHotKey(Handle, HK_MESSAGES, mods, (uint)Keys.M);
+        _panicKeyOk = RegisterHotKey(Handle, HK_PANIC, mods, (uint)Keys.H);
+        if (!_panicKeyOk) Log.Info("KISAYOL: Ctrl+Alt+H başka bir uygulamada");
+        if (!RegisterHotKey(Handle, HK_CHATS, mods, (uint)Keys.B)) Log.Info("KISAYOL: Ctrl+Alt+B başka bir uygulamada");
+        if (!RegisterHotKey(Handle, HK_MESSAGES, mods, (uint)Keys.M)) Log.Info("KISAYOL: Ctrl+Alt+M başka bir uygulamada");
     }
 
     protected override void WndProc(ref Message m)

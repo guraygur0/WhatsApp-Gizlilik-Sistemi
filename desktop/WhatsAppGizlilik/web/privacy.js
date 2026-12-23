@@ -2,7 +2,7 @@
 // Ayarlar yardımcı uygulamadan CDP ile window.__wpg.update(...) çağrısıyla gelir.
 // Seçiciler gerçek WhatsApp Desktop 2.2647 sayfasında ölçüldü (data-testid öncelikli, eski seçiciler yedek).
 (() => {
-    const VERSION = 10;
+    const VERSION = 11;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -58,51 +58,63 @@ ${revealRule('.wpg-blur-chats.wpg-preview-only', CHAT_PREVIEW)}
 ${blurRule('body.wpg-hide-names', HEADER, 'var(--wpg-blur)')}
 ${revealRule('.wpg-hide-names', HEADER)}
 
-/* Mesajlar varsayılan BULANIK doğar; yalnız son N mesaj .wpg-keep ile açılır.
+/* Mesajlar varsayılan BULANIK doğar; yalnız son N mesaj [data-wpg-keep] ile açılır.
    Böylece yukarı kaydırınca yüklenen eski mesajlar bir an bile açık görünmez.
    İsim modu (wpg-authors): satır yerine balonun parçaları bulanıklaşır; gönderen adına giden yol
-   (.wpg-has-author) açık kalır, yoldaki kardeşler .wpg-bl ile bulanıklaşır. İşaretlenene dek
+   ([data-wpg-has-author]) açık kalır, yoldaki kardeşler [data-wpg-bl] ile bulanıklaşır. İşaretlenene dek
    balonun tamamı bulanık kalır. Balonsuz satırlar (sistem mesajı) tamamen bulanık. */
-body.wpg-blur-msgs:not(.wpg-self):not(.wpg-authors) #main [role="row"]:not(.wpg-keep) {
+body.wpg-blur-msgs:not(.wpg-self):not(.wpg-authors) #main [role="row"]:not([data-wpg-keep]) {
     filter: blur(calc(var(--wpg-blur) * .8)) !important;
     opacity: .6;
     transition: filter .1s ease-out .1s, opacity .1s ease-out .1s !important; /* kapanırken çok kısa bekle: titreme yok */
 }
-body.wpg-blur-msgs:not(.wpg-self):not(.wpg-authors):not(.wpg-reveal-ctrl) #main [role="row"]:not(.wpg-keep):hover,
-body.wpg-blur-msgs:not(.wpg-self):not(.wpg-authors).wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:not(.wpg-keep):hover,
-body.wpg-blur-msgs:not(.wpg-self):not(.wpg-authors).wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"]:not(.wpg-keep),
-body.wpg-blur-msgs:not(.wpg-self):not(.wpg-authors).wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not(.wpg-keep) {
+body.wpg-blur-msgs:not(.wpg-self):not(.wpg-authors):not(.wpg-reveal-ctrl) #main [role="row"]:not([data-wpg-keep]):hover,
+body.wpg-blur-msgs:not(.wpg-self):not(.wpg-authors).wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:not([data-wpg-keep]):hover,
+body.wpg-blur-msgs:not(.wpg-self):not(.wpg-authors).wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"]:not([data-wpg-keep]),
+body.wpg-blur-msgs:not(.wpg-self):not(.wpg-authors).wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not([data-wpg-keep]) {
     filter: none !important; opacity: 1 !important;
     transition: filter .06s ease-out, opacity .06s ease-out !important;
 }
-body.wpg-blur-msgs:not(.wpg-self).wpg-authors #main [role="row"]:not(.wpg-keep) :is([data-testid="msg-container"]:not(.wpg-has-author), .wpg-bl),
-body.wpg-blur-msgs:not(.wpg-self).wpg-authors #main [role="row"]:not(.wpg-keep):not(:has([data-testid="msg-container"])) {
+body.wpg-blur-msgs:not(.wpg-self).wpg-authors #main [role="row"]:not([data-wpg-keep]) :is([data-testid="msg-container"]:not([data-wpg-has-author]), [data-wpg-bl]),
+body.wpg-blur-msgs:not(.wpg-self).wpg-authors #main [role="row"]:not([data-wpg-keep]):not(:has([data-testid="msg-container"])) {
     filter: blur(calc(var(--wpg-blur) * .8)) !important;
     opacity: .6;
     transition: filter .1s ease-out .1s, opacity .1s ease-out .1s !important; /* kapanırken çok kısa bekle: titreme yok */
 }
-body.wpg-blur-msgs:not(.wpg-self).wpg-authors:not(.wpg-reveal-ctrl) #main [role="row"]:not(.wpg-keep):hover :is([data-testid="msg-container"]:not(.wpg-has-author), .wpg-bl),
-body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:not(.wpg-keep):hover :is([data-testid="msg-container"]:not(.wpg-has-author), .wpg-bl),
-body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"]:not(.wpg-keep) :is([data-testid="msg-container"]:not(.wpg-has-author), .wpg-bl),
-body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not(.wpg-keep) :is([data-testid="msg-container"]:not(.wpg-has-author), .wpg-bl),
-body.wpg-blur-msgs:not(.wpg-self).wpg-authors:not(.wpg-reveal-ctrl) #main [role="row"]:not(.wpg-keep):not(:has([data-testid="msg-container"])):hover,
-body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:not(.wpg-keep):not(:has([data-testid="msg-container"])):hover,
-body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"]:not(.wpg-keep):not(:has([data-testid="msg-container"])),
-body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not(.wpg-keep):not(:has([data-testid="msg-container"])) {
+body.wpg-blur-msgs:not(.wpg-self).wpg-authors:not(.wpg-reveal-ctrl) #main [role="row"]:not([data-wpg-keep]):hover :is([data-testid="msg-container"]:not([data-wpg-has-author]), [data-wpg-bl]),
+body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:not([data-wpg-keep]):hover :is([data-testid="msg-container"]:not([data-wpg-has-author]), [data-wpg-bl]),
+body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"]:not([data-wpg-keep]) :is([data-testid="msg-container"]:not([data-wpg-has-author]), [data-wpg-bl]),
+body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not([data-wpg-keep]) :is([data-testid="msg-container"]:not([data-wpg-has-author]), [data-wpg-bl]),
+body.wpg-blur-msgs:not(.wpg-self).wpg-authors:not(.wpg-reveal-ctrl) #main [role="row"]:not([data-wpg-keep]):not(:has([data-testid="msg-container"])):hover,
+body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:not([data-wpg-keep]):not(:has([data-testid="msg-container"])):hover,
+body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"]:not([data-wpg-keep]):not(:has([data-testid="msg-container"])),
+body.wpg-blur-msgs:not(.wpg-self).wpg-authors.wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"]:not([data-wpg-keep]):not(:has([data-testid="msg-container"])) {
     filter: none !important; opacity: 1 !important;
     transition: filter .06s ease-out, opacity .06s ease-out !important;
 }
 
+/* Başlığın altındaki şerit (sabitlenmiş mesaj): mesaj metnini satırların dışında gösterir. */
+body.wpg-blur-msgs:not(.wpg-self) #main [data-testid="conversation-subheader"] {
+    filter: blur(calc(var(--wpg-blur) * .8)) !important;
+    transition: filter .1s ease-out .1s !important;
+}
+body.wpg-blur-msgs:not(.wpg-self):not(.wpg-reveal-ctrl) #main [data-testid="conversation-subheader"]:hover,
+body.wpg-blur-msgs:not(.wpg-self).wpg-reveal-ctrl.wpg-ctrl #main [data-testid="conversation-subheader"]:hover,
+body.wpg-blur-msgs:not(.wpg-self).wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [data-testid="conversation-subheader"],
+body.wpg-blur-msgs:not(.wpg-self).wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [data-testid="conversation-subheader"] {
+    filter: none !important; transition: filter .06s ease-out !important;
+}
+
 /* Medya (foto, GIF, çıkartma) varsayılan BULANIK doğar; yalnız ölçülüp küçük çıkanlar
-   (emoji, tik, simge < 32 px) .wpg-small ile açık kalır. Yüklenmemiş GIF bir an bile açık görünmez. */
-body.wpg-media:not(.wpg-self) #main [role="row"] :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not(.wpg-small) {
+   (emoji, tik, simge < 32 px) [data-wpg-small] ile açık kalır. Yüklenmemiş GIF bir an bile açık görünmez. */
+body.wpg-media:not(.wpg-self) #main [role="row"] :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not([data-wpg-small]) {
     filter: blur(calc(var(--wpg-blur) * 1.6)) !important;
     transition: filter .1s ease-out .1s !important;
 }
-body.wpg-media:not(.wpg-self):not(.wpg-reveal-ctrl) #main [role="row"]:hover :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not(.wpg-small),
-body.wpg-media:not(.wpg-self).wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not(.wpg-small),
-body.wpg-media:not(.wpg-self).wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"] :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not(.wpg-small),
-body.wpg-media:not(.wpg-self).wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"] :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not(.wpg-small) {
+body.wpg-media:not(.wpg-self):not(.wpg-reveal-ctrl) #main [role="row"]:hover :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not([data-wpg-small]),
+body.wpg-media:not(.wpg-self).wpg-reveal-ctrl.wpg-ctrl #main [role="row"]:hover :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not([data-wpg-small]),
+body.wpg-media:not(.wpg-self).wpg-read-chat:not(.wpg-reveal-ctrl) #main:hover [role="row"] :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not([data-wpg-small]),
+body.wpg-media:not(.wpg-self).wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover [role="row"] :is(img, video, canvas, [style*="background-image"], [data-testid^="document-thumb"]):not([data-wpg-small]) {
     filter: none !important; transition: filter .06s ease-out !important;
 }
 
@@ -111,24 +123,26 @@ body.wpg-media:not(.wpg-self).wpg-read-chat.wpg-reveal-ctrl.wpg-ctrl #main:hover
    kişi/grup bilgisi, durum. Tam ekran görüntüleyici açık kalır. Yuvarlak resimler (profil fotoğrafı) açık kalır. */
 body.wpg-elsewhere :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) [data-testid="msg-container"]:not(#main *),
 body.wpg-elsewhere :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) [data-testid="cell-frame-secondary"]:not(#main *),
-body.wpg-elsewhere :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) :is(img, video, canvas, [style*="background-image"]):not(.wpg-small):not(#main *):not(#pane-side *),
+body.wpg-elsewhere :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) :is(img, video, canvas, [style*="background-image"]):not([data-wpg-small]):not(#main *):not(#pane-side *),
 body.wpg-elsewhere [data-testid="media-hub-modal"] :is([role="listitem"], [role="row"], [data-testid^="list-item-"]) {
     filter: blur(var(--wpg-blur)) !important;
     transition: filter .1s ease-out .1s !important;
 }
 body.wpg-elsewhere:not(.wpg-reveal-ctrl) :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) [data-testid="msg-container"]:not(#main *):hover, body.wpg-elsewhere.wpg-reveal-ctrl.wpg-ctrl :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) [data-testid="msg-container"]:not(#main *):hover,
 body.wpg-elsewhere:not(.wpg-reveal-ctrl) :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) [data-testid="cell-frame-secondary"]:not(#main *):hover, body.wpg-elsewhere.wpg-reveal-ctrl.wpg-ctrl :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) [data-testid="cell-frame-secondary"]:not(#main *):hover,
-body.wpg-elsewhere:not(.wpg-reveal-ctrl) :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) :is(img, video, canvas, [style*="background-image"]):not(.wpg-small):not(#main *):not(#pane-side *):hover, body.wpg-elsewhere.wpg-reveal-ctrl.wpg-ctrl :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) :is(img, video, canvas, [style*="background-image"]):not(.wpg-small):not(#main *):not(#pane-side *):hover,
+body.wpg-elsewhere:not(.wpg-reveal-ctrl) :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) :is(img, video, canvas, [style*="background-image"]):not([data-wpg-small]):not(#main *):not(#pane-side *):hover, body.wpg-elsewhere.wpg-reveal-ctrl.wpg-ctrl :is([data-testid^="drawer"], [role="dialog"], [data-testid*="media-viewer"], [data-testid="media-hub-modal"]) :is(img, video, canvas, [style*="background-image"]):not([data-wpg-small]):not(#main *):not(#pane-side *):hover,
 body.wpg-elsewhere:not(.wpg-reveal-ctrl) [data-testid="media-hub-modal"] :is([role="listitem"], [role="row"], [data-testid^="list-item-"]):hover, body.wpg-elsewhere.wpg-reveal-ctrl.wpg-ctrl [data-testid="media-hub-modal"] :is([role="listitem"], [role="row"], [data-testid^="list-item-"]):hover {
     filter: none !important; transition: filter .06s ease-out !important;
 }
 /* Tam ekran görüntüleyici: fotoğrafı/videoyu kendin açtın, ana görüntü ve oynatıcı hep net. */
-body.wpg-elsewhere [data-testid*="media-viewer"] :is(img, video, canvas, [style*="background-image"]):not(.wpg-small):not(#main *):not(#pane-side *) {
+body.wpg-elsewhere [data-testid*="media-viewer"] :is(img, video, canvas, [style*="background-image"]):not([data-wpg-small]):not(#main *):not(#pane-side *) {
     filter: none !important; transition: none !important;
 }
 
-body.wpg-panic #app,
-body.wpg-unfocused #app {
+/* #app adına değil gövdenin tüm çocuklarına bağlı: WhatsApp kök öğeyi değiştirse de, dışarıya
+   pencere açsa da panik örter. */
+body.wpg-panic > :not(#wpg-badge),
+body.wpg-unfocused > :not(#wpg-badge) {
     filter: blur(28px) !important;
     transition: none !important; /* gizleme anında: biri yaklaşınca yarım saniye bile görünmesin */
 }
@@ -152,6 +166,13 @@ body.wpg-unfocused #app {
         }
         s.dataset.v = String(VERSION);
         s.textContent = CSS;
+    }
+
+    // İşaretler öznitelik olarak tutulur: WhatsApp (React) className'i baştan yazınca silinmez.
+    // Yalnız değişince yazılır.
+    function mark(el, name, on) {
+        const a = 'data-wpg-' + name;
+        if (el.hasAttribute(a) !== on) el.toggleAttribute(a, on);
     }
 
     let timer = null;
@@ -186,9 +207,7 @@ body.wpg-unfocused #app {
         // Yalnız değişen satırlara dokun: titreme olmaz.
         for (let i = 0; i < rows.length; i++) {
             const want = i >= cut;
-            const c = rows[i].classList;
-            if (c.contains('wpg-keep') !== want) c.toggle('wpg-keep', want);
-            if (c.contains('wpg-msg-blur')) c.remove('wpg-msg-blur'); // eski sürümden kalan
+            mark(rows[i], 'keep', want);
         }
         if (settings.alwaysBlurMedia) markSmallMedia(pane);
         if (settings.showAuthors) markAuthors(pane);
@@ -207,7 +226,7 @@ body.wpg-unfocused #app {
             if (r.width === 0 && r.height === 0) continue;
             el.setAttribute('data-wpg-m', '1');
             const round = Math.abs(r.width - r.height) < 2 && isRound(el);
-            if ((r.width < 32 && r.height < 32) || round) el.classList.add('wpg-small');
+            mark(el, 'small', (r.width < 32 && r.height < 32) || round);
         }
     }
     function isRound(el) {
@@ -219,7 +238,11 @@ body.wpg-unfocused #app {
     }
     const onMediaLoad = (e) => {
         const t = e.target;
-        if (t && t.matches && t.matches('img, video')) schedule();
+        if (!t || !t.matches || !t.matches('img, video')) return;
+        // Aynı öğe küçük bir yer tutucudan gerçek fotoğrafa dönmüş olabilir: eski ölçüme güvenme.
+        t.removeAttribute('data-wpg-m');
+        mark(t, 'small', false);
+        schedule();
     };
     document.addEventListener('load', onMediaLoad, true);
     document.addEventListener('loadedmetadata', onMediaLoad, true);
@@ -236,17 +259,17 @@ body.wpg-unfocused #app {
         for (const mc of pane.querySelectorAll('[role="row"] [data-testid="msg-container"]')) {
             const author = findAuthor(mc);
             if (!author) {
-                if (mc.classList.contains('wpg-has-author')) mc.classList.remove('wpg-has-author'); // balonun tamamı bulanık
+                mark(mc, 'has-author', false); // balonun tamamı bulanık
                 continue;
             }
             for (let node = author; node && node !== mc; node = node.parentElement) {
-                if (node.classList.contains('wpg-bl')) node.classList.remove('wpg-bl'); // yol açık kalmalı
+                mark(node, 'bl', false); // yol açık kalmalı
                 const parent = node.parentElement;
                 if (!parent) break;
                 for (const sib of parent.children)
-                    if (sib !== node && !sib.classList.contains('wpg-bl')) sib.classList.add('wpg-bl');
+                    if (sib !== node) mark(sib, 'bl', true);
             }
-            if (!mc.classList.contains('wpg-has-author')) mc.classList.add('wpg-has-author');
+            mark(mc, 'has-author', true);
         }
     }
 
@@ -307,6 +330,11 @@ body.wpg-unfocused #app {
         const loggedIn = !!document.querySelector('#side, [data-testid="chat-list"]');
         if (loggedIn && settings.blurChats && !document.querySelector('#pane-side'))
             p.push('sohbet listesi bulunamadı (#pane-side)');
+        // Panik gerçekten örtüyor mu? Açıkken sayfanın kökünde bulanıklık olmalı.
+        if (settings.panic || settings.unfocused) {
+            const root = [...document.body.children].find(e => e.contains(document.querySelector('#pane-side, #main')));
+            if (root && !getComputedStyle(root).filter.startsWith('blur')) p.push('panik katmanı sayfayı örtmüyor');
+        }
         const main = document.querySelector('#main');
         if (main) {
             const msgs = main.querySelectorAll('[data-testid^="conv-msg-"]');
@@ -324,7 +352,7 @@ body.wpg-unfocused #app {
                         const target = settings.showAuthors ? (r.querySelector('[data-testid="msg-container"]') || r) : r;
                         let blurred = false;
                         for (let e = target; e && e !== main; e = e.parentElement) if (getComputedStyle(e).filter.startsWith('blur')) { blurred = true; break; }
-                        if (!blurred && !target.querySelector('.wpg-bl')) p.push('eski mesaj bulanık değil');
+                        if (!blurred && !target.querySelector('[data-wpg-bl]')) p.push('eski mesaj bulanık değil');
                     }
                 }
             }

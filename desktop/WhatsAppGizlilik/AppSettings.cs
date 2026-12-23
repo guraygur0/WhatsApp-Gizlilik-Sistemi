@@ -47,7 +47,10 @@ public sealed class AppSettings
         try
         {
             Directory.CreateDirectory(Dir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+            // Önce yan dosyaya: yazarken elektrik giderse ayarlar bozulmasın.
+            var tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.Move(tmp, FilePath, overwrite: true);
         }
         catch { /* kaydedilemezse oturum boyunca bellekte kalır */ }
     }

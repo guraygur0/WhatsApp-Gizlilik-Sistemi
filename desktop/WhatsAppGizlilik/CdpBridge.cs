@@ -64,7 +64,9 @@ sealed class CdpBridge : IDisposable
                 if (ex is not (WebSocketException or HttpRequestException or OperationCanceledException)) Log.Error("CDP", ex);
                 Set(State.Waiting);
             }
-            try { await Task.Delay(2000, ct); } catch { return; }
+            // WhatsApp açılırken sık bak: script mesajlar çizilmeden yetişsin. Kapalıyken seyrek yeter.
+            int wait = Current == State.Waiting ? 250 : Current == State.WhatsAppClosed ? 1000 : 2000;
+            try { await Task.Delay(wait, ct); } catch { return; }
         }
     }
 
@@ -94,6 +96,9 @@ sealed class CdpBridge : IDisposable
         {
             // Sayfa yenilendiğinde (yeni bağlam) script yeniden basılsın diye Runtime olaylarını dinle.
             await SendAsync("Runtime.enable", null, ct);
+            // Sayfa yenilenince script, WhatsApp'ın kendi kodundan önce çalışsın (ilk kare bile bulanık).
+            await SendAsync("Page.enable", null, ct);
+            await SendAsync("Page.addScriptToEvaluateOnNewDocument", new JsonObject { ["source"] = InjectSource() }, ct);
             await InjectAsync(ct);
             Set(State.Connected);
 
@@ -108,7 +113,7 @@ sealed class CdpBridge : IDisposable
                 var msg = Encoding.UTF8.GetString(acc.GetBuffer(), 0, (int)acc.Length);
                 acc.SetLength(0);
                 if (msg.Contains("\"Runtime.executionContextCreated\"") && msg.Contains("\"isDefault\":true"))
-                    _ = Task.Run(async () => { await Task.Delay(300, ct); await InjectAsync(ct); }, ct);
+                    _ = Task.Run(() => InjectAsync(ct), ct); // güncel ayarlarla
                 else if (msg.StartsWith("{\"id\":")) Complete(msg);
             }
         }
@@ -120,11 +125,10 @@ sealed class CdpBridge : IDisposable
         }
     }
 
-    async Task InjectAsync(CancellationToken ct)
-    {
-        var expr = $"window.__WPG_INIT = {_settingsJson()};\n{_script}\nwindow.__wpg && window.__wpg.update(window.__WPG_INIT);";
-        await EvalAsync(expr, ct);
-    }
+    Task InjectAsync(CancellationToken ct) => EvalAsync(InjectSource(), ct);
+
+    string InjectSource() =>
+        $"window.__WPG_INIT = {_settingsJson()};\n{_script}\nwindow.__wpg && window.__wpg.update(window.__WPG_INIT);";
 
     /// Ayarları canlı sayfaya ilet (bağlı değilse sessizce geç; bağlanınca zaten basılır).
     public Task Push(string? note = null)
