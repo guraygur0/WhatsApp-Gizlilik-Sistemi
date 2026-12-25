@@ -36,14 +36,14 @@ const row = (i, { author = true, media = '' } = {}) => `<div role="row"><div dat
 // Sohbet satırı: ana listede, arşivde ve kilitli sohbetlerde aynı bileşen.
 const cell = (id) => `<div data-testid="cell-frame-container" style="height:40px"><span data-testid="cell-frame-title" id="${id}-ad">Kişi</span>
   <div data-testid="cell-frame-secondary" id="${id}-oniz">önizleme</div></div>`;
-const MAIN = `<div id="main"><div data-testid="conversation-panel-file-drop-surface"><header><span data-testid="conversation-info-header">Grup</span></header>
+const MAIN = `<div id="main"><div data-testid="conversation-panel-file-drop-surface"><header><span data-testid="conversation-info-header">Grup</span><button><span id="simge"><svg width="20" height="20"></svg></span></button></header>
 <div data-testid="conversation-subheader" id="pin">sabit mesaj</div>
 <div id="rows">${Array.from({ length: 12 }, (_, i) => row(i)).join('')}
 ${row(12, { media: `<img id="photo" style="${box}">` })}</div>
 <footer id="foot"><div id="box" contenteditable="true" style="height:30px">.</div></footer></div></div>`;
 const PAGE = `<div id="mount"><div id="app" style="position:absolute;inset:0;overflow:hidden"><div style="display:flex">
 <div style="width:300px;position:relative"><div data-testid="drawer-left" id="dl" style="position:absolute;top:0;left:0;width:300px;z-index:300"></div>
-<header data-testid="chatlist-header"><div data-testid="drawer-title-body"><h1 dir="auto" id="baslik">Sohbetler</h1></div></header><div id="side"><div id="player" style="height:30px"></div><div id="pane-side" style="height:200px">${cell('liste')}</div></div></div>
+<header data-testid="chatlist-header"><div data-testid="drawer-title-body"><h1 dir="auto" id="baslik">Sohbetler</h1></div></header><div id="side"><input id="ara" placeholder="Aratın"><div id="player" style="height:30px"></div><div id="pane-side" style="height:200px">${cell('liste')}</div></div></div>
 <div style="flex:1">${MAIN}</div></div></div></div>
 <div id="portal" style="position:absolute;bottom:0">dışarıda açılan pencere</div>`;
 
@@ -321,6 +321,9 @@ scenario('WhatsApp arkada', async p => {
     const shut = `['#t0', '#t11', '#mc11 [data-testid="author"]', '#liste-ad', '#photo', '#pin', '[data-testid="conversation-info-header"]', '#box'].filter(s => !hid(s)).join()`;
     await p.fresh({ unfocused: true });
     await p.check('bütün içerik bulanık', shut, '');
+    await p.check('boş arama kutusu ve başlık simgeleri açık', `hid('#ara') || hid('#simge')`, false);
+    await p.ev(`document.querySelector('#ara').value = 'kişi'; tick()`);
+    await p.check('arama kutusuna yazılmışsa bulanık', `hid('#ara')`);
     await p.check('sayfanın tamamı örtülmüyor', `getComputedStyle(document.body).filter`, 'none');
     await p.over('#t11');
     await p.check('imleç üstündeyken de bulanık', shut, '');

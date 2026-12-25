@@ -3,7 +3,7 @@
 // Seçiciler gerçek WhatsApp Desktop sayfasında ölçüldü; açılıp ölçülemeyen ekranlar (arşiv, kilitli
 // sohbetler, mini oynatıcı) WhatsApp'ın kendi arayüz kodundan okundu.
 (() => {
-    const VERSION = 18;
+    const VERSION = 19;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -133,9 +133,10 @@ ${rule([`${on('chats', 'open')} ${LEFT}:hover [data-testid="cell-frame-secondary
 ${rule([`${on('elsewhere', '!unfocused')} ${VIEWER} :is(${MEDIA}):not([data-wpg-small]):not(#main *):not(#pane-side *)`],
         'filter: none !important; transition: none !important;')}
 
-/* WhatsApp arkadayken: üstteki bölgelerin hepsi kapalıdır (apply); burada kalan yazılar da kapanır. */
-${rule([`${on('unfocused')} #main footer [contenteditable]`, `${on('unfocused')} #main header :is(span, img)`,
-        `${on('unfocused')} #side :is(input, [contenteditable])`,
+/* WhatsApp arkadayken: üstteki bölgelerin hepsi kapalıdır (apply); burada kalan yazılar da kapanır.
+   Boş arama kutusunun ipucu ve düğme simgeleri içerik değildir, açık kalır. */
+${rule([`${on('unfocused')} #main footer [contenteditable]`, `${on('unfocused')} #main header :is(span:not(:has(svg)), img)`,
+        `${on('unfocused')} #side :is(input:not(:placeholder-shown), [contenteditable])`,
         `${on('unfocused')} ${SCREENS} :is(span[dir], [data-testid="selectable-text"], [contenteditable], h1, h2, ${MEDIA}):not(#main *):not(#pane-side *):not(${LEFT} *, ${TITLE} *)`],
         blur('var(--wpg-blur)'))}
 
