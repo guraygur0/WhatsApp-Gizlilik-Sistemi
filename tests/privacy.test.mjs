@@ -239,6 +239,24 @@ scenario('sol sütun', async p => {
     await p.set({ previewOnly: false });
     await p.ev(`document.querySelector('#dl').innerHTML = '<div><div data-testid="drawer-title-body"><h1><span id="b2">Başlık</span></h1></div><div><span id="b3">Kişi</span></div></div>'; tick()`);
     await p.check('listesi tanınmayan çekmecede içerik bulanık, başlık açık', `hid('#b3') && !hid('#b2')`);
+    await p.ev(`document.querySelector('#dl').innerHTML = ${JSON.stringify(`<div id="pane-side" role="list"><div data-testid="chat-list"><div role="grid">
+        <div data-testid="list-item-0"><h2><span id="ara-bas">En son</span></h2><button id="ara-tum">Tümünü görüntüle</button></div>
+        <div data-testid="list-item-1">${cell('arama')}</div>
+        <div data-testid="list-item-2"><div data-testid="new-community-row">${cell('yeni')}</div></div></div></div></div>`)};
+        document.body.insertAdjacentHTML('beforeend', '<div data-testid="drawer-middle"><div data-testid="empty-state-drawer"><h1 id="tanitim">Durumları paylaşın</h1></div></div>'); tick()`);
+    for (const unfocused of [false, true]) {
+        await p.set({ unfocused });
+        await p.check(`aramalar${unfocused ? ' (arkada)' : ''}: ara başlık ve düğme açık, kişi bulanık`, `!hid('#ara-bas') && !hid('#ara-tum') && hid('#arama-ad') && hid('#arama-oniz')`);
+        await p.check(`karşılama ekranı${unfocused ? ' (arkada)' : ''} açık`, `hid('#tanitim')`, false);
+    }
+    await p.check('menü satırı ("Yeni topluluk") açık', `hid('#yeni-ad')`, false);
+    await p.set({ unfocused: false });
+    await p.check('aramalar açıkken sağlık kontrolü temiz', `JSON.stringify(window.__wpg.health().problems)`, '[]');
+    await p.over('#arama-ad');
+    await p.check('imleç aramalardayken kişi açık', `hid('#arama-ad') || hid('#arama-oniz')`, false);
+    await p.idle();
+    await p.ev(`document.querySelector('#dl').innerHTML = ${JSON.stringify(`<div><div role="none"><div data-testid="li-account" role="listitem">${cell('ayar')}</div></div></div>`)}; tick()`);
+    await p.check('ayarlar menüsü açık', `hid('#ayar-ad')`, false);
     await p.ev(`${archive}; tick()`);
     await p.set({ blurChats: false });
     await p.check('liste ayarı kapalıyken arşivde ad açık', `hid('#ars-ad')`, false);

@@ -3,7 +3,7 @@
 // Seçiciler gerçek WhatsApp Desktop sayfasında ölçüldü; açılıp ölçülemeyen ekranlar (arşiv, kilitli
 // sohbetler, mini oynatıcı) WhatsApp'ın kendi arayüz kodundan okundu.
 (() => {
-    const VERSION = 19;
+    const VERSION = 21;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -60,13 +60,23 @@
     const VIEWER = '[data-testid*="media-viewer"]';
     // "Sohbetler", "Arşivlenmiş" gibi ekran başlıkları: sabit arayüz yazısı, hiç bulanıklaşmaz.
     const TITLE = '[data-testid="drawer-title-body"]';
+    // Sohbet seçilmemişken sağdaki karşılama ekranı: yalnız tanıtım yazısı.
+    const WELCOME = ':is([data-testid="empty-state-drawer"], [data-testid="intro-panel"])';
     const SCREENS = `:is([data-testid^="drawer"]:not(${TITLE}), [role="dialog"], ${VIEWER}, [data-testid="media-hub-modal"])`;
     const LEFT = '[data-testid="drawer-left"]';
     // Sol çekmecede (arşiv, kilitli sohbetler, aramalar…) yalnız listeler kapanır; başlık ve açıklama açık kalır.
     // Tanınan bir liste yoksa başlık dışındaki bütün yazı ve resimler kapanır.
     const LIST = ':is([data-testid$="chatlist"], [role="list"], [role="grid"], [role="listbox"])';
     const ITEM = ':is([data-testid="cell-frame-container"], [role="listitem"], [role="row"])';
-    const LEFT_CONTENT = [`${LIST}:not(${LIST} *)`, `${ITEM}:not(${LIST} *, ${ITEM} *)`];
+    // Satırları ayrı ayrı olan listede ara başlıklar ("Favoriler", "En son") da açık kalır.
+    const LINE = '[data-testid^="list-item-"]';
+    const HEADING = ':has(h1, h2, h3):not(:has([data-testid="cell-frame-container"]))';
+    // İçerik değil menü olan satırlar: ayarlar, "Yeni topluluk", "Tümünü gör".
+    const MENU = ':is([data-testid^="li-"], [data-testid^="settings-drawer-item"], [data-testid="new-community-row"], [data-testid="community-tab-view-all-cell"])';
+    const LEFT_CONTENT = [`${LIST}:not(${LIST} *):not(:has(${LINE}, ${MENU}))`, `${LINE}:not(${HEADING}):not(:has(${MENU}))`,
+        `${ITEM}:not(${LIST} *, ${ITEM} *, ${MENU}, ${MENU} *):not(:has(${MENU}))`];
+    // Aramalar çekmecesindeki liste de "pane-side" kimliğini taşır: ana liste, çekmecenin dışındaki.
+    const PANE = `#pane-side:not(${LEFT} *)`;
     const LEFT_UNKNOWN = `${LEFT}:not(:has(${LIST}, ${ITEM}))`;
     const LEAF = `:is(span, p, img, canvas, video, input, [contenteditable]):not(${TITLE} *, span *)`;
     // Tüm sayfa: filtre pencere boyundaki <body>'de durmalı. WhatsApp'ın absolute yerleşimi filtreli öğeye
@@ -89,7 +99,7 @@ ${on('hidden')} { --wpg-hide: 0s; --wpg-show: 0s; }
 
 /* Sol sütun: ana liste, üstüne açılan çekmece (arşiv, kilitli sohbetler, aramalar…) ve sohbet dışında
    çalan sesli mesajın mini oynatıcısı. İmleç üstündeyken tamamı açılır. */
-${zone(['chats'], ['#pane-side', '[data-testid="chat-list"]', '[data-testid="ptt-ooc-open-chat-btn"]'], 'var(--wpg-blur)')}
+${zone(['chats'], [PANE, `[data-testid="chat-list"]:not(${LEFT} *)`, '[data-testid="ptt-ooc-open-chat-btn"]'], 'var(--wpg-blur)')}
 ${zone(['previews'], ['#pane-side [data-testid="cell-frame-secondary"]', '#pane-side [data-testid="last-msg-status"]'], 'calc(var(--wpg-blur) * .6)')}
 ${rule([...LEFT_CONTENT.map(s => `${on('chats')} ${LEFT} ${s}`), `${on('chats')} ${LEFT_UNKNOWN} ${LEAF}`], blur('var(--wpg-blur)'))}
 ${rule([...LEFT_CONTENT.map(s => `${on('chats', 'open')} ${LEFT}:hover ${s}`), `${on('chats', 'open')} ${LEFT_UNKNOWN}:hover ${LEAF}`], clear())}
@@ -137,7 +147,7 @@ ${rule([`${on('elsewhere', '!unfocused')} ${VIEWER} :is(${MEDIA}):not([data-wpg-
    Boş arama kutusunun ipucu ve düğme simgeleri içerik değildir, açık kalır. */
 ${rule([`${on('unfocused')} #main footer [contenteditable]`, `${on('unfocused')} #main header :is(span:not(:has(svg)), img)`,
         `${on('unfocused')} #side :is(input:not(:placeholder-shown), [contenteditable])`,
-        `${on('unfocused')} ${SCREENS} :is(span[dir], [data-testid="selectable-text"], [contenteditable], h1, h2, ${MEDIA}):not(#main *):not(#pane-side *):not(${LEFT} *, ${TITLE} *)`],
+        `${on('unfocused')} ${SCREENS} :is(span[dir], [data-testid="selectable-text"], [contenteditable], h1, h2, ${MEDIA}):not(#main *):not(#pane-side *):not(${LEFT} *, ${TITLE} *, ${WELCOME} *)`],
         blur('var(--wpg-blur)'))}
 
 /* Yedek koruma: WhatsApp yapısını değiştirir de liste ya da mesaj satırları tanınmazsa bölge açık
@@ -227,7 +237,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
         flag('panic', s.panic);
         flag('unfocused', shut);
         // Tanınan bir liste yoksa neyin yazı olduğu bilinmez: arkadayken sayfanın tamamını ört.
-        flag('cover', shut && !document.querySelector('#pane-side, [data-testid="chat-list"]'));
+        flag('cover', shut && !document.querySelector(`${PANE}, [data-testid="chat-list"]:not(${LEFT} *)`));
         flag('hidden', document.hidden);
 
         if (shut || s.blurElsewhere) markSmallMedia(document, SCREEN_MEDIA);
@@ -251,7 +261,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
     // olmaması) devreye girmesin diye belirti bir süre sürmeli.
     function fallback(main, rowCount, msgs) {
         const side = document.querySelector('#side');
-        const list = document.querySelector('#pane-side, [data-testid="chat-list"]');
+        const list = document.querySelector(`${PANE}, [data-testid="chat-list"]:not(${LEFT} *)`);
         const wait = settings.fallbackAfter;
         suspect('fb-side', settings.blurChats && !!side && !list, wait);
         const parts = msgs && main && !rowCount ? bodyParts(main) : [];
@@ -453,7 +463,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
             if (app && innerHeight > 0 && app.offsetHeight === 0) p.push('sayfa çöktü (pencere karanlık)');
             return done(); // sayfa zaten tümden kapalı
         }
-        const list = document.querySelector('#pane-side');
+        const list = document.querySelector(PANE);
         if (list && root.hasAttribute('data-wpg-chats') && !list.matches(':hover') && !blurred(list)) p.push('sohbet listesi bulanık değil');
         if (main) {
             const loose = [...main.querySelectorAll('[data-testid^="conv-msg-"]')].filter(m => !m.closest(ROW)).length;
