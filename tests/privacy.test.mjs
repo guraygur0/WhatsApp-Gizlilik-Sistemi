@@ -294,7 +294,8 @@ scenario('alıntı', async p => {
     await p.check('mesaj bulanıklığı kapalıyken alıntı açık', `hid('#qtnew')`, false);
 });
 
-for (const mode of ['panic', 'unfocused']) scenario(mode, async p => {
+scenario('panik', async p => {
+    const mode = 'panic';
     await p.fresh({ [mode]: true });
     await p.check('son mesaj gizli', `hid('#t11')`);
     await p.check('gizlenirken sayfa çökmüyor (kararma)', `document.querySelector('#app').offsetHeight === innerHeight`);
@@ -307,18 +308,42 @@ for (const mode of ['panic', 'unfocused']) scenario(mode, async p => {
     await p.check('kapanınca açılıyor', `hid('#t11')`, false);
 });
 
+scenario('WhatsApp arkada', async p => {
+    const shut = `['#t0', '#t11', '#mc11 [data-testid="author"]', '#liste-ad', '#photo', '#pin', '[data-testid="conversation-info-header"]', '#box'].filter(s => !hid(s)).join()`;
+    await p.fresh({ unfocused: true });
+    await p.check('bütün içerik bulanık', shut, '');
+    await p.check('sayfanın tamamı örtülmüyor', `getComputedStyle(document.body).filter`, 'none');
+    await p.over('#t11');
+    await p.check('imleç üstündeyken de bulanık', shut, '');
+    await p.over('#liste-ad');
+    await p.check('imleç listedeyken de bulanık', shut, '');
+    await p.check('sağlık kontrolü temiz', `JSON.stringify(window.__wpg.health().problems)`, '[]');
+    await p.idle();
+    await p.set({ blurChats: false, blurMessages: false, alwaysBlurMedia: false, blurElsewhere: false, previewOnly: true });
+    await p.check('seviyede açık bırakılanlar da bulanık', shut, '');
+    await p.ev(`document.querySelector('#main header').insertAdjacentHTML('beforeend', '<span data-testid="you-label">Siz</span>');
+        document.body.insertAdjacentHTML('beforeend', '<div data-testid="media-viewer-modal"><img id="buyuk" style="${box}"></div>'); tick()`);
+    await p.check('kendime mesaj da bulanık', shut, '');
+    await p.check('tam ekran fotoğraf da bulanık', `hid('#buyuk')`);
+    await p.set({ unfocused: false });
+    await p.check('öne gelince ayarlara dönüyor', `hid('#t0') || hid('#liste-ad')`, false);
+    await p.set({ unfocused: true });
+    await p.ev(`document.querySelector('#pane-side').id = 'baska'; document.querySelector('#rows').append(document.createElement('i')); tick()`);
+    await p.check('liste tanınmıyorsa sayfanın tamamı örtülüyor', `getComputedStyle(document.body).filter`, 'blur(28px)');
+});
+
 // Geçiş: odak kaybı yumuşak başlar, panik ilk anda tam bulanıktır.
 scenario('geçişler', async p => {
-    const first = (mode) => `(() => { window.__wpg.update({ ${mode}: true }); return parseFloat(getComputedStyle(document.body).filter.slice(5)) || 0; })()`;
+    const first = (mode, sel = 'body') => `(() => { window.__wpg.update({ ${mode}: true }); return parseFloat(getComputedStyle(document.querySelector('${sel}').closest('[role="row"], body')).filter.slice(5)) || 0; })()`;
     await p.fresh();
-    await p.check('odak kaybı yumuşak geçiyor', `${first('unfocused')} < 28`);
+    await p.check('odak kaybı yumuşak geçiyor', `${first('unfocused', '#t11')} < 11`);
     await p.tick();
-    await p.check('odak kaybı tam bulanıklıkla bitiyor', `getComputedStyle(document.body).filter`, 'blur(28px)');
+    await p.check('odak kaybı tam bulanıklıkla bitiyor', `getComputedStyle(document.querySelector('#t11').closest('[role="row"]')).filter`, 'blur(11.2px)');
     await p.set({ unfocused: false });
     await p.check('panik ilk anda tam bulanık', first('panic'), 28);
     await p.set({ panic: false });
     await p.check('pencere gizliyken geçiş beklenmiyor', `(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-        document.dispatchEvent(new Event('visibilitychange')); return ${first('unfocused')}; })()`, 28);
+        document.dispatchEvent(new Event('visibilitychange')); return ${first('unfocused', '#t11')}; })()`, 11.2);
 });
 
 scenario('okuma modu', async p => {

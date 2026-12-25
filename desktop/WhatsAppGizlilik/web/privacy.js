@@ -3,7 +3,7 @@
 // Seçiciler gerçek WhatsApp Desktop sayfasında ölçüldü; açılıp ölçülemeyen ekranlar (arşiv, kilitli
 // sohbetler, mini oynatıcı) WhatsApp'ın kendi arayüz kodundan okundu.
 (() => {
-    const VERSION = 16;
+    const VERSION = 17;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -24,7 +24,7 @@
         exemptSelf: true,       // true: "Kendine mesaj" sohbeti hiç bulanıklaşmaz
         blurElsewhere: true,    // true: Medya penceresi, yıldızlı mesajlar, arama, bilgi paneli
         panic: false,
-        unfocused: false,
+        unfocused: false,       // true: WhatsApp arkada; düzen görünür, bütün içerik (yazı, isim, medya) bulanık
         typingHold: 10000,      // imleç dışarıdayken yazınca son mesajlar bu kadar ms açık kalır
         fallbackAfter: 1500,    // sayfa yapısı bu kadar ms tanınmazsa yedek koruma devreye girer
     };
@@ -119,8 +119,14 @@ ${zone(['elsewhere'], [
 /* Sol çekmecedeki listeler ana liste gibi davranır: imleç üstündeyken önizlemeler de açık. */
 ${rule([`${on('chats', 'open')} ${LEFT}:hover [data-testid="cell-frame-secondary"]:not(#main *)`], clear())}
 /* Tam ekran görüntüleyici: fotoğrafı/videoyu kendin açtın, ana görüntü ve oynatıcı hep net. */
-${rule([`${on('elsewhere')} ${VIEWER} :is(${MEDIA}):not([data-wpg-small]):not(#main *):not(#pane-side *)`],
+${rule([`${on('elsewhere', '!unfocused')} ${VIEWER} :is(${MEDIA}):not([data-wpg-small]):not(#main *):not(#pane-side *)`],
         'filter: none !important; transition: none !important;')}
+
+/* WhatsApp arkadayken: üstteki bölgelerin hepsi kapalıdır (apply); burada kalan yazılar da kapanır. */
+${rule([`${on('unfocused')} #main footer [contenteditable]`, `${on('unfocused')} #main header :is(span, img)`,
+        `${on('unfocused')} #side :is(input, [contenteditable])`,
+        `${on('unfocused')} ${SCREENS} :is(span[dir], [data-testid="selectable-text"], [contenteditable], h1, h2, ${MEDIA}):not(#main *):not(#pane-side *)`],
+        blur('var(--wpg-blur)'))}
 
 /* Yedek koruma: WhatsApp yapısını değiştirir de liste ya da mesaj satırları tanınmazsa bölge açık
    kalmak yerine tümden kapanır; imleç üstüne gelince açılır. */
@@ -132,7 +138,7 @@ ${rule([page('fb-page', 'open', '!panic', '!unfocused')], clear())}
 
 /* Gövdeye bağlı: WhatsApp #app'i değiştirse de, dışarıya pencere açsa da panik örter. */
 body { min-height: 100vh; transition: filter .15s cubic-bezier(.2, .7, .3, 1); }
-${page('panic')}, ${page('unfocused')} { filter: blur(28px) !important; }
+${page('panic')}, ${page('cover')} { filter: blur(28px) !important; }
 /* Panik anında kapanır: biri yaklaşınca yarım saniye bile görünmesin. Pencere görünmüyorken de geçiş yok:
    Windows arka planda animasyonu durdurur, sayfa yarı açık kalabilirdi. */
 ${page('panic')}, ${page('hidden')} { transition: none !important; }
@@ -189,31 +195,35 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
         if (dead || !root) return;
         const css = keepStyle();
         const s = settings;
-        const amount = (s.blurAmount | 0) + 'px', vars = css && css.cssRules[0].style;
+        // WhatsApp arkada: seviyede açık bırakılanlar dahil her içerik kapanır, hiçbir şey imleçle açılmaz.
+        const shut = s.unfocused;
+        const amount = Math.max(s.blurAmount | 0, shut ? 14 : 0) + 'px', vars = css && css.cssRules[0].style;
         if (vars && vars.getPropertyValue('--wpg-blur').trim() !== amount) vars.setProperty('--wpg-blur', amount);
 
         const main = document.querySelector('#main');
         const self = s.exemptSelf && !!main && !!main.querySelector('header [data-testid="you-label"]');
-        const msgs = s.blurMessages && !self;
-        flag('chats', s.blurChats && !s.previewOnly);
-        flag('previews', s.blurChats && s.previewOnly);
-        flag('names', s.hideNames);
+        const msgs = shut || (s.blurMessages && !self);
+        flag('chats', shut || (s.blurChats && !s.previewOnly));
+        flag('previews', !shut && s.blurChats && s.previewOnly);
+        flag('names', shut || s.hideNames);
         flag('msgs', msgs);
-        flag('authors', s.showAuthors);
-        flag('media', s.alwaysBlurMedia && !self);
-        flag('elsewhere', s.blurElsewhere);
+        flag('authors', s.showAuthors && !shut);
+        flag('media', shut || (s.alwaysBlurMedia && !self));
+        flag('elsewhere', shut || s.blurElsewhere);
         flag('read', s.readWholeChat);
-        flag('open', !away && (!s.revealWithCtrl || ctrl));
+        flag('open', !shut && !away && (!s.revealWithCtrl || ctrl));
         flag('panic', s.panic);
-        flag('unfocused', s.unfocused);
+        flag('unfocused', shut);
+        // Tanınan bir liste yoksa neyin yazı olduğu bilinmez: arkadayken sayfanın tamamını ört.
+        flag('cover', shut && !document.querySelector('#pane-side, [data-testid="chat-list"]'));
         flag('hidden', document.hidden);
 
-        if (s.blurElsewhere) markSmallMedia(document, SCREEN_MEDIA);
+        if (shut || s.blurElsewhere) markSmallMedia(document, SCREEN_MEDIA);
         const rows = main ? main.querySelectorAll('div[role="row"]') : [];
         const cut = rows.length - (recentOpen() ? Math.max(0, s.visibleMessages | 0) : 0);
         for (let i = 0; i < rows.length; i++) mark(rows[i], 'keep', i >= cut);
         if (main) {
-            if (s.alwaysBlurMedia) markSmallMedia(main, ROW_MEDIA);
+            if (shut || s.alwaysBlurMedia) markSmallMedia(main, ROW_MEDIA);
             if (s.showAuthors) markAuthors(main);
             markQuotes(main);
         }
@@ -222,7 +232,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
 
     /// Son mesajlar açık mı? İmleç WhatsApp'tan çıkınca ya da listeye geçince kapanır; o sırada sohbete yazılıyorsa açık kalır.
     function recentOpen() {
-        return !settings.closeOnLeave || !(away || onList) || performance.now() - typedAt < settings.typingHold;
+        return !settings.unfocused && (!settings.closeOnLeave || !(away || onList) || performance.now() - typedAt < settings.typingHold);
     }
 
     // Yapı tanınmıyorsa (WhatsApp güncellemesi) kapat. Geçici durumlarda (sohbet açılırken bir an satır
@@ -304,7 +314,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
     // Alıntı kutusu: adı yoksa ya da isimler gizliyse tamamı bulanık kalır.
     function markQuotes(main) {
         for (const q of main.querySelectorAll('[data-testid="quoted-message"]')) {
-            const author = settings.showAuthors ? q.querySelector('[data-testid="author"]') : null;
+            const author = settings.showAuthors && !settings.unfocused ? q.querySelector('[data-testid="author"]') : null;
             if (author) openPath(q, author, 'ql');
             mark(q, 'q-author', !!author);
         }
@@ -393,7 +403,9 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
 
     function update(next, note) {
         const { pointerOut, ...rest } = next || {};
+        const wasShut = settings.unfocused;
         Object.assign(settings, rest);
+        if (wasShut && !settings.unfocused) softOpen();
         if (typeof pointerOut === 'boolean') { toldOut = pointerOut; setAway(pointerOut); }
         apply();
         if (note) badge(note);
@@ -423,7 +435,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
         if (root.hasAttribute('data-wpg-fb-main')) p.push('mesaj satırları tanınmadı, sohbetin tamamı kapatıldı');
         if (root.hasAttribute('data-wpg-fb-page')) p.push('WhatsApp arayüzü tanınmadı, sayfanın tamamı kapatıldı');
         // Panik gerçekten örtüyor mu? Açıkken sayfanın kökünde bulanıklık olmalı.
-        if (settings.panic || settings.unfocused) {
+        if (settings.panic) {
             if (!blurred(document.body)) p.push('panik katmanı sayfayı örtmüyor');
             const app = document.querySelector('#app');
             if (app && innerHeight > 0 && app.offsetHeight === 0) p.push('sayfa çöktü (pencere karanlık)');
@@ -439,7 +451,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
                 p.push('alıntı kutusu tanınmadı');
             const rows = main.querySelectorAll(ROW);
             if (root.hasAttribute('data-wpg-msgs') && rows.length > Math.max(0, settings.visibleMessages | 0) && !main.matches(':hover')) {
-                const target = settings.showAuthors ? (rows[0].querySelector(BUBBLE) || rows[0]) : rows[0];
+                const target = settings.showAuthors && !settings.unfocused ? (rows[0].querySelector(BUBBLE) || rows[0]) : rows[0];
                 if (!blurred(target) && !target.querySelector('[data-wpg-bl]')) p.push('eski mesaj bulanık değil');
             }
         }

@@ -33,7 +33,7 @@ Tepsideki simge (saatin yanında):
 | Seviye | Ne yapar |
 |---|---|
 | Hafif | Listede yalnız mesaj önizlemeleri ve eski mesajlar bulanık, son 10 mesaj açık |
-| Normal (varsayılan) | Liste ve eski mesajlar bulanık, imleç sohbet tarafındayken son 5 mesajın yazısı açık; fotoğraf, GIF ve çıkartmalar her zaman bulanık; WhatsApp arkadayken ya da 5 dk boşta kalınca tümü gizli |
+| Normal (varsayılan) | Liste ve eski mesajlar bulanık, imleç sohbet tarafındayken son 5 mesajın yazısı açık; fotoğraf, GIF ve çıkartmalar her zaman bulanık; WhatsApp arkadayken bütün yazı, isim ve fotoğraflar bulanık; 5 dk boşta kalınca tümü gizli |
 | Sıkı | Her şey bulanık (medya ve başlık dahil), yalnız Ctrl basılıyken açılır, 1 dk boşta kalınca tümü gizli |
 
 **Okuma:** fare sohbet alanındayken o sohbetin bütün mesajları açılır, yukarı kaydırarak rahatça okursun. Fare çıkınca ya da WhatsApp arkaya geçince yeniden bulanıklaşır. İmleç WhatsApp penceresinden çıkarsa ya da soldaki sohbet listesine geçerse son mesajlar da kapanır; o sırada yazarsan yazdığın sürece açık kalırlar. Mesajlar anında açılır, kapanırken kısa bekler (titreme olmaz). Gelişmiş ayarlardan kapatılırsa her mesaj yalnız kendi üstüne gelince açılır.
@@ -60,7 +60,7 @@ Bir kısayol başka bir uygulamadaysa yerine `Ctrl+Alt+Shift+` aynı harf kullan
 - Sohbet başlığını (isim ve profil fotoğrafı) gizle
 - Okuma modu (fare sohbetteyken tüm mesajlar açık)
 - Yalnız Ctrl basılıyken aç
-- WhatsApp odakta değilken tümünü gizle
+- WhatsApp odakta değilken bütün yazı, isim ve fotoğrafları bulanıklaştır (pencere düzeni görünür kalır; panik ve ekran paylaşımı pencerenin tamamını örter)
 - Boşta kalınca panik modu (1 / 3 / 5 / 10 dk): fareyi oynatınca ya da bir tuşa basınca kendiliğinden kalkar (ekran koruyucu gibi); elle açılan panik yalnız `Ctrl+Alt+H` ile kapanır. WhatsApp görüşmesi sürerken ya da WhatsApp'ta video izlerken devreye girmez
 - Ekran paylaşılırken gizle (varsayılan açık): Meet, Teams, Zoom ya da tarayıcıdan (Chrome, Edge, Brave, Opera, Firefox) ekran paylaşmaya başlayınca WhatsApp kendiliğinden tamamen gizlenir; paylaşım bitince geri açılır. Göstermek istersen `Ctrl+Alt+H`. Paylaşan uygulamanın "paylaşılıyor" çubuğuna, çubuğu olmayanlar (Discord yayını, OBS kaydı…) için Windows'un ekran yakalama kaydına bakar
 - Projektör / tanınmayan ekran bağlanınca gizle (varsayılan açık): ilk açılışta bağlı ekranlar tanıdık sayılır; daha önce görülmemiş bir ekran (projektör, toplantı odası TV'si, çoğaltma kipi dahil) bağlanınca gizler, çıkarılınca açar. Yeni monitörünü "Şu an bağlı ekranları tanıdık say" ile ekle

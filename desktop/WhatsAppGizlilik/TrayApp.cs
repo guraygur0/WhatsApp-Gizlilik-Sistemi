@@ -529,7 +529,7 @@ public sealed class TrayApp : Form
             new ToolStripSeparator(),
             Toggle("Okuma modu: fare sohbetteyken tüm mesajları aç", () => _s.ReadWholeChat, v => _s.ReadWholeChat = v),
             Toggle("Yalnız Ctrl basılıyken üzerine gelince aç", () => _s.RevealWithCtrl, v => _s.RevealWithCtrl = v),
-            Toggle("WhatsApp odakta değilken tümünü gizle", () => _s.BlurOnUnfocus, v => _s.BlurOnUnfocus = v),
+            Toggle("WhatsApp odakta değilken bütün yazıları gizle", () => _s.BlurOnUnfocus, v => _s.BlurOnUnfocus = v),
             Choice("Boşta kalınca panik modu", new[] { ("Kapalı", 0), ("1 dk", 1), ("3 dk", 3), ("5 dk", 5), ("10 dk", 10) },
                 () => _s.IdleMinutes, v => _s.IdleMinutes = v),
             Toggle("Ekran paylaşılırken gizle (Meet, Teams, Zoom, Discord, OBS…)", () => _s.AutoPanicShare, v => _s.AutoPanicShare = v),
