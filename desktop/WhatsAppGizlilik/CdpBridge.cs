@@ -79,7 +79,9 @@ sealed class CdpBridge : IDisposable
             {
                 if (t?["type"]?.GetValue<string>() != "page") continue;
                 var url = t["url"]?.GetValue<string>() ?? "";
-                if (url.StartsWith("https://web.whatsapp.com", StringComparison.OrdinalIgnoreCase))
+                // Görüşme penceresi de aynı adreste açılır (/call/…): sohbetler onda değil.
+                if (url.StartsWith("https://web.whatsapp.com/", StringComparison.OrdinalIgnoreCase) &&
+                    !url.StartsWith("https://web.whatsapp.com/call/", StringComparison.OrdinalIgnoreCase))
                     return t["webSocketDebuggerUrl"]?.GetValue<string>();
             }
         }
@@ -95,9 +97,9 @@ sealed class CdpBridge : IDisposable
         try
         {
             // Sayfa yenilendiğinde (yeni bağlam) script yeniden basılsın diye Runtime olaylarını dinle.
-            await SendAsync("Runtime.enable", null, ct);
+            await SendAsync("Runtime.enable", (JsonObject?)null, ct);
             // Sayfa yenilenince script, WhatsApp'ın kendi kodundan önce çalışsın (ilk kare bile bulanık).
-            await SendAsync("Page.enable", null, ct);
+            await SendAsync("Page.enable", (JsonObject?)null, ct);
             await SendAsync("Page.addScriptToEvaluateOnNewDocument", new JsonObject { ["source"] = InjectSource() }, ct);
             await InjectAsync(ct);
             Set(State.Connected);
@@ -125,7 +127,7 @@ sealed class CdpBridge : IDisposable
         }
     }
 
-    Task InjectAsync(CancellationToken ct) => EvalAsync(InjectSource(), ct);
+    Task InjectAsync(CancellationToken ct) => EvalAsync(InjectSource, ct);
 
     string InjectSource() =>
         $"window.__WPG_INIT = {_settingsJson()};\n{_script}\nwindow.__wpg && window.__wpg.update(window.__WPG_INIT);";
@@ -135,8 +137,12 @@ sealed class CdpBridge : IDisposable
     {
         if (_ws == null) return Task.CompletedTask;
         var n = note == null ? "" : ", " + JsonSerializer.Serialize(note);
-        return EvalAsync($"window.__wpg && window.__wpg.update({_settingsJson()}{n});", _cts.Token);
+        return EvalAsync(() => $"window.__wpg && window.__wpg.update({_settingsJson()}{n});", _cts.Token);
     }
+
+    /// İmlecin WhatsApp'ın dışında olduğunu bildir: sayfa çıkış olayını kaçırdıysa açık kalmasın.
+    public Task PushPointerOut() => _ws == null ? Task.CompletedTask
+        : EvalAsync(() => "window.__wpg && window.__wpg.update({pointerOut:true});", _cts.Token);
 
     /// Script'i yeniden bas (sayfada kaybolduysa).
     public Task ReinjectAsync() => _ws == null ? Task.CompletedTask : InjectAsync(_cts.Token);
@@ -166,20 +172,26 @@ sealed class CdpBridge : IDisposable
         catch { }
     }
 
-    async Task EvalAsync(string expression, CancellationToken ct) =>
-        await SendAsync("Runtime.evaluate", new JsonObject { ["expression"] = expression }, ct);
+    // İfade gönderim sırası gelince üretilir: eski bir ayar, yenisinin üstüne yazamaz.
+    Task EvalAsync(Func<string> expression, CancellationToken ct) =>
+        SendAsync("Runtime.evaluate", () => new JsonObject { ["expression"] = expression() }, ct);
 
-    async Task<int> SendAsync(string method, JsonObject? prm, CancellationToken ct, TaskCompletionSource<JsonNode?>? reply = null)
+    Task<int> SendAsync(string method, JsonObject? prm, CancellationToken ct, TaskCompletionSource<JsonNode?>? reply = null) =>
+        SendAsync(method, () => prm, ct, reply);
+
+    async Task<int> SendAsync(string method, Func<JsonObject?> makeParams, CancellationToken ct, TaskCompletionSource<JsonNode?>? reply = null)
     {
         var ws = _ws;
         if (ws == null || ws.State != WebSocketState.Open) return 0;
         int id = Interlocked.Increment(ref _id);
         if (reply != null) _pending[id] = reply;
-        var msg = new JsonObject { ["id"] = id, ["method"] = method };
-        if (prm != null) msg["params"] = prm;
-        var bytes = Encoding.UTF8.GetBytes(msg.ToJsonString());
         await _sendLock.WaitAsync(ct);
-        try { await ws.SendAsync(bytes, WebSocketMessageType.Text, true, ct); }
+        try
+        {
+            var msg = new JsonObject { ["id"] = id, ["method"] = method };
+            if (makeParams() is { } prm) msg["params"] = prm;
+            await ws.SendAsync(Encoding.UTF8.GetBytes(msg.ToJsonString()), WebSocketMessageType.Text, true, ct);
+        }
         catch { _pending.TryRemove(id, out _); return 0; }
         finally { _sendLock.Release(); }
         return id;

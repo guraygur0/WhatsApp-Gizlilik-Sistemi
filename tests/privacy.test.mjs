@@ -1,14 +1,17 @@
 // privacy.js'i görünmez Chrome'da, WhatsApp'ın yapısını taklit eden sahte bir sayfada sınar.
-// Gerçek WhatsApp'a bağlanmaz.
-// Kullanım: node tests/privacy.test.mjs [privacy.js yolu]     (Node 22+, Chrome; CHROME ile yol verilebilir)
+// Gerçek WhatsApp'a bağlanmaz. Senaryolar ayrı pencerelerde aynı anda koşar.
+// Kullanım: node tests/privacy.test.mjs [privacy.js yolu] [senaryo süzgeci]
+//           (Node 22+, Chrome; CHROME ile yol verilebilir)
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
 import { readFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const file = process.argv[2] ?? join(here, '../desktop/WhatsAppGizlilik/web/privacy.js');
+const file = process.argv[2] || join(here, '../desktop/WhatsAppGizlilik/web/privacy.js');
+const only = process.argv[3] || '';
 const guard = "if (location.hostname !== 'web.whatsapp.com') return;";
 const source = readFileSync(file, 'utf8');
 if (!source.includes(guard)) throw new Error('alan adı koruması bulunamadı');
@@ -20,140 +23,400 @@ const chromePath = process.env.CHROME ?? [
 ].find(existsSync);
 if (!chromePath) throw new Error('Chrome bulunamadı');
 
+// ---- Sahte WhatsApp sayfası -------------------------------------------------------------------
+
 const box = 'width:120px;height:120px;display:block';
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 // WhatsApp'taki alıntı kutusu: yanıtın içinde ve yazma alanının üstünde aynı yapı.
 const quote = (id) => `<div data-testid="quoted-message" id="q${id}"><div role="button"><span data-testid="quoted-message-color-bar"></span>
   <div><div><div><span data-testid="author">Alıntılanan</span></div><div><span id="qt${id}">eski metin</span></div></div></div></div></div>`;
 const row = (i, { author = true, media = '' } = {}) => `<div role="row"><div data-testid="conv-msg-${i}">
   <div data-testid="msg-container" id="mc${i}"><div class="wrap">${author ? `<div class="top"><span data-testid="author">Ad</span></div>` : ''}
   <div class="body" id="t${i}">mesaj ${i}</div>${media}</div></div></div></div>`;
-const PAGE = `<div id="mount"><div id="app"><div id="side"><div id="pane-side">liste</div></div>
-<div id="main"><header><span data-testid="conversation-info-header">Grup</span></header>
+// Sohbet satırı: ana listede, arşivde ve kilitli sohbetlerde aynı bileşen.
+const cell = (id) => `<div data-testid="cell-frame-container" style="height:40px"><span data-testid="cell-frame-title" id="${id}-ad">Kişi</span>
+  <div data-testid="cell-frame-secondary" id="${id}-oniz">önizleme</div></div>`;
+const MAIN = `<div id="main"><div data-testid="conversation-panel-file-drop-surface"><header><span data-testid="conversation-info-header">Grup</span></header>
 <div data-testid="conversation-subheader" id="pin">sabit mesaj</div>
 <div id="rows">${Array.from({ length: 12 }, (_, i) => row(i)).join('')}
-${row(12, { media: `<img id="photo" style="${box}">` })}</div><footer id="foot"></footer></div></div></div>
+${row(12, { media: `<img id="photo" style="${box}">` })}</div>
+<footer id="foot"><div id="box" contenteditable="true" style="height:30px">.</div></footer></div></div>`;
+const PAGE = `<div id="mount"><div id="app"><div style="display:flex">
+<div style="width:300px;position:relative"><div data-testid="drawer-left" id="dl" style="position:absolute;top:0;left:0;width:300px;z-index:300"></div>
+<div id="side"><div id="player" style="height:30px"></div><div id="pane-side" style="height:200px">${cell('liste')}</div></div></div>
+<div style="flex:1">${MAIN}</div></div></div></div>
 <div id="portal">dışarıda açılan pencere</div>`;
-const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+const server = createServer(async (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    if (req.url.startsWith('/yavas')) {
+        // İçerik çizildi ama sayfa hâlâ yükleniyor (DOMContentLoaded gelmedi).
+        res.write(`<!doctype html><html><head></head><body>${PAGE}`);
+        await new Promise(r => setTimeout(r, 1500));
+        res.end('</body></html>');
+    } else res.end(`<!doctype html><html><head></head><body>${PAGE}</body></html>`);
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const web = `http://127.0.0.1:${server.address().port}`;
+
+// ---- Chrome bağlantısı ------------------------------------------------------------------------
 
 const profile = mkdtempSync(join(tmpdir(), 'wpg-test-'));
-const chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-    '--no-first-run', '--window-size=900,1400', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+const chrome = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run',
+    '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+    'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 
-let failed = 0, passed = 0;
-const kill = setTimeout(() => { console.log('ZAMAN AŞIMI'); chrome.kill(); process.exit(2); }, 45000);
-try {
-    const port = await new Promise((ok, no) => {
-        let buf = '';
-        chrome.stderr.on('data', d => { buf += d; const m = buf.match(/ws:\/\/127\.0\.0\.1:(\d+)/); if (m) ok(m[1]); });
-        chrome.on('exit', () => no(new Error('Chrome kapandı')));
-    });
-    const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page');
-    const ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise(r => ws.onopen = r);
+const connect = async (url) => {
+    const ws = new WebSocket(url);
+    await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('bağlanamadı')); });
     let id = 0; const pend = new Map();
     ws.onmessage = e => { const m = JSON.parse(e.data); pend.get(m.id)?.(m); pend.delete(m.id); };
-    const send = (method, params = {}) => new Promise(r => { pend.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
-    const ev = async (expression) => {
-        const m = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    return (method, params = {}) => new Promise(r => { pend.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
+};
+
+const HELPERS = `window.hid = (s) => { for (let e = document.querySelector(s); e && e !== document.documentElement; e = e.parentElement)
+        if (getComputedStyle(e).filter.startsWith('blur')) return true; return false; };
+    window.tick = (ms = 330) => new Promise(r => setTimeout(r, ms));
+    window.edge = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + 5, r.y + 5]; };`;
+const DEFAULTS = { alwaysBlurMedia: true };
+
+class Page {
+    constructor(send) { this.send = send; this.lines = []; this.failed = 0; }
+    static async open(browser, port) {
+        const { result } = await browser('Target.createTarget', { url: 'about:blank', newWindow: true, width: 900, height: 1400 });
+        const p = new Page(await connect(`ws://127.0.0.1:${port}/devtools/page/${result.targetId}`));
+        await p.send('Page.enable');
+        return p;
+    }
+    async ev(expression) {
+        const m = await this.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
         if (m.result.exceptionDetails) throw new Error(m.result.exceptionDetails.exception?.description ?? 'sayfa hatası');
         return m.result.result.value;
-    };
-    const mouse = (x, y) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-
-    // Her senaryo temiz sayfada başlar.
-    const fresh = async (settings = {}) => {
-        const tree = await send('Page.getFrameTree');
-        await send('Page.navigate', { url: 'about:blank' });
-        await send('Page.setDocumentContent', { frameId: tree.result.frameTree.frame.id, html: `<!doctype html><body>${PAGE}</body>` });
-        await ev(`window.__wpg = undefined; ${script}; window.__wpg.update(${JSON.stringify({ alwaysBlurMedia: true, ...settings })});
-            window.hid = (s) => { for (let e = document.querySelector(s); e && e !== document.documentElement; e = e.parentElement)
-                if (getComputedStyle(e).filter.startsWith('blur')) return true; return false; };
-            window.tick = () => new Promise(r => setTimeout(r, 600)); tick();`);
-    };
-    const check = async (name, expr, want = true) => {
-        const got = await ev(expr);
+    }
+    async load(path = '/') {
+        await this.send('Page.navigate', { url: web + path });
+    }
+    /// Temiz sayfa + script + ayarlar. İmleç pencerede ama hiçbir bölgenin üstünde değil.
+    async fresh(settings = {}, { pointer = true } = {}) {
+        await this.load();
+        await this.ev(`new Promise(r => document.readyState === 'complete' ? r() : addEventListener('load', r))`);
+        await this.ev(`${HELPERS}; ${script}; window.__wpg.update(${JSON.stringify({ ...DEFAULTS, ...settings })}); tick();`);
+        if (pointer) {
+            await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: await this.ev('innerHeight - 5') });
+            await this.tick();
+        }
+    }
+    set(s) { return this.ev(`window.__wpg.update(${JSON.stringify(s)}); tick()`); }
+    tick(ms) { return this.ev(`tick(${ms ?? ''})`); }
+    async over(selector, wait = true) {
+        const [x, y] = await this.ev(`edge('${selector}')`);
+        await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+        if (wait) await this.tick();
+    }
+    /// İmleç pencereden çıkar.
+    async leave(wait = true) {
+        await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -50, y: -50 });
+        if (wait) await this.tick();
+    }
+    async check(name, expr, want = true) {
+        const got = typeof expr === 'string' ? await this.ev(expr) : await expr;
         const ok = got === want;
-        ok ? passed++ : failed++;
-        console.log(`${ok ? 'geçti ' : 'KALDI '} ${name}${ok ? '' : `  (beklenen ${want}, gelen ${got})`}`);
-    };
+        if (!ok) this.failed++;
+        this.lines.push(`  ${ok ? 'geçti ' : 'KALDI '} ${name}${ok ? '' : `  (beklenen ${want}, gelen ${got})`}`);
+    }
+}
 
-    await fresh();
-    await check('eski mesaj bulanık', `hid('#t0')`);
-    await check('son mesaj açık', `hid('#t11')`, false);
-    await check('eski mesajda gönderen adı açık', `hid('#mc0 [data-testid="author"]')`, false);
-    await check('sohbet listesi bulanık', `hid('#pane-side')`);
-    await check('son mesajdaki fotoğraf bulanık', `hid('#photo')`);
-    await check('sabitlenmiş mesaj şeridi bulanık', `hid('#pin')`);
-    await check('sağlık kontrolü temiz', `window.__wpg.health().ok`);
-    await check('yeni eski-mesaj eklendiği anda bulanık', `(async () => { const d = document.createElement('div'); d.setAttribute('role','row');
+// ---- Senaryolar -------------------------------------------------------------------------------
+
+const scenarios = [];
+const scenario = (name, run) => { if (name.includes(only)) scenarios.push({ name, run }); };
+
+scenario('temel', async p => {
+    await p.fresh();
+    await p.check('eski mesaj bulanık', `hid('#t0')`);
+    await p.check('son mesaj açık', `hid('#t11')`, false);
+    await p.check('eski mesajda gönderen adı açık', `hid('#mc0 [data-testid="author"]')`, false);
+    await p.check('sohbet listesi bulanık', `hid('#pane-side')`);
+    await p.check('son mesajdaki fotoğraf bulanık', `hid('#photo')`);
+    await p.check('sabitlenmiş mesaj şeridi bulanık', `hid('#pin')`);
+    await p.check('sağlık kontrolü temiz', `JSON.stringify(window.__wpg.health().problems)`, '[]');
+    await p.check('yeni eski-mesaj eklendiği anda bulanık', `(async () => { const d = document.createElement('div'); d.setAttribute('role','row');
         d.innerHTML = '<div data-testid="msg-container"><div id="fresh">x</div></div>'; document.querySelector('#rows').prepend(d);
         await null; return hid('#fresh'); })()`);
+});
 
-    await fresh();
-    await check('React sınıfları baştan yazınca eski mesaj açılmıyor', `(async () => {
+scenario('imleç dışarıda', async p => {
+    await p.fresh();
+    await p.over('#t11');
+    await p.check('imleç içerideyken son mesaj açık', `hid('#t11')`, false);
+    await p.leave();
+    await p.check('imleç çıkınca son mesaj da kapanıyor', `hid('#t11')`);
+    await p.check('imleç çıkınca eski mesaj kapalı', `hid('#t0')`);
+    await p.check('imleç çıkınca gönderen adı açık kalıyor', `hid('#mc11 [data-testid="author"]')`, false);
+    await p.check('imleç dışarıdayken sağlık temiz', `JSON.stringify(window.__wpg.health().problems)`, '[]');
+    await p.over('#player');
+    await p.check('imleç listeye dönünce son mesaj açılıyor', `hid('#t11')`, false);
+    await p.check('imleç listeye dönünce eski mesaj kapalı kalıyor', `hid('#t0')`);
+    await p.leave();
+    await p.ev(`(() => { const d = document.createElement('div'); d.innerHTML = ${JSON.stringify(row(99))}; document.querySelector('#rows').append(d.firstChild); })()`);
+    await p.check('imleç dışarıdayken gelen yeni mesaj kapalı', `hid('#t99')`);
+    await p.set({ closeOnLeave: false });
+    await p.check('ayar kapalıyken imleç çıksa da son mesaj açık', `hid('#t11')`, false);
+});
+
+scenario('imlecin yeri bilinmiyorken', async p => {
+    await p.fresh({}, { pointer: false });
+    await p.check('sayfa yeni açıldı: son mesaj da kapalı', `hid('#t11')`);
+    await p.over('#player');
+    await p.check('imleç gelince son mesaj açılıyor', `hid('#t11')`, false);
+});
+
+scenario('imleç dışarıdayken yazma', async p => {
+    await p.fresh({ typingHold: 700 });
+    const type = (text) => p.send('Input.insertText', { text });
+    await p.over('#t11');
+    await p.ev(`document.querySelector('#box').focus()`);
+    await type('a');
+    await p.leave();
+    await p.check('çıkmadan önce yazılmış olsa da çıkınca kapanıyor', `hid('#t11')`);
+    await type('b'); await p.tick(200);
+    await p.check('dışarıdayken yazınca son mesaj açılıyor', `hid('#t11')`, false);
+    await p.check('dışarıdayken yazınca eski mesaj kapalı kalıyor', `hid('#t0')`);
+    await p.tick(1000);
+    await p.check('yazma bitince yeniden kapanıyor', `hid('#t11')`);
+});
+
+scenario('takılı kalan imleç', async p => {
+    await p.fresh();
+    await p.over('#t11');
+    await p.check('imleç sohbetteyken eski mesaj açık', `hid('#t0')`, false);
+    // Çıkış olayı hiç gelmedi: sayfa imleci hâlâ üstünde sanıyor, yardımcı uygulama dışarıda olduğunu bildiriyor.
+    await p.set({ pointerOut: true });
+    await p.check('yardımcı "imleç dışarıda" deyince eski mesaj kapanıyor', `hid('#t0')`);
+    await p.check('yardımcı "imleç dışarıda" deyince son mesaj kapanıyor', `hid('#t11')`);
+    await p.ev(`document.querySelector('#t11').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); tick()`);
+    await p.check('sayfanın kendi ürettiği olay açmıyor', `hid('#t11')`);
+    await p.over('#t10');
+    await p.check('imleç oynayınca hemen açılıyor', `hid('#t0') || hid('#t11')`, false);
+});
+
+scenario('sol sütun', async p => {
+    const archive = `document.querySelector('#dl').innerHTML = ${JSON.stringify(`<div data-testid="archived-drawer"><div data-testid="archived-chatlist">${cell('ars')}</div></div>`)}`;
+    await p.fresh();
+    await p.ev(`${archive}; document.querySelector('#player').innerHTML = '<button data-testid="ptt-ooc-open-chat-btn"><span id="calan">Kişi</span></button>'; tick()`);
+    await p.check('arşivde kişi adı bulanık', `hid('#ars-ad')`);
+    await p.check('arşivde önizleme bulanık', `hid('#ars-oniz')`);
+    await p.check('mini oynatıcıda kişi adı bulanık', `hid('#calan')`);
+    await p.over('#ars-ad');
+    await p.check('imleç arşivdeyken ad ve önizleme açık', `hid('#ars-ad') || hid('#ars-oniz')`, false);
+    await p.check('imleç arşivdeyken eski mesaj kapalı', `hid('#t0')`);
+    await p.leave();
+    await p.check('imleç çıkınca arşiv kapanıyor', `hid('#ars-ad')`);
+    await p.set({ previewOnly: true });
+    await p.check('yalnız önizleme modunda arşivde ad açık', `hid('#ars-ad')`, false);
+    await p.check('yalnız önizleme modunda arşivde önizleme bulanık', `hid('#ars-oniz')`);
+    await p.check('yalnız önizleme modunda listede ad açık', `hid('#liste-ad')`, false);
+    await p.check('yalnız önizleme modunda listede önizleme bulanık', `hid('#liste-oniz')`);
+    await p.set({ blurChats: false, previewOnly: false });
+    await p.check('liste ayarı kapalıyken arşivde ad açık', `hid('#ars-ad')`, false);
+});
+
+scenario('WhatsApp sayfayı yeniden yazınca', async p => {
+    await p.fresh();
+    await p.check('sınıflar baştan yazılınca eski mesaj açılmıyor', `(async () => {
         document.querySelectorAll('#main [role="row"] *').forEach(e => e.className = 'yeni'); await tick(); return hid('#t0'); })()`);
-    await check('React sınıfları baştan yazınca son mesaj bulanıklaşmıyor', `(async () => {
+    await p.check('sınıflar baştan yazılınca son mesaj bulanıklaşmıyor', `(async () => {
         document.querySelectorAll('#main [role="row"]').forEach(e => e.className = 'yeni'); await tick(); return hid('#t11'); })()`, false);
+    await p.check('gövdenin sınıfı değişince (tema) koruma sürüyor', `(async () => {
+        document.body.className = 'dark'; await tick(); return hid('#t0') && hid('#pane-side'); })()`);
+    await p.check('stil sökülünce geri geliyor', `(async () => { document.adoptedStyleSheets = []; document.querySelectorAll('style').forEach(s => s.remove());
+        document.querySelector('#rows').append(document.createElement('i')); await tick(); return hid('#t0') && window.__wpg.health().ok; })()`);
+});
 
-    await fresh();
-    await check('küçük yer tutucu gerçek fotoğrafa dönünce bulanık', `(async () => {
+scenario('sayfa yüklenirken', async p => {
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `${HELPERS}\n${script}` });
+    await p.load('/yavas');
+    await p.ev(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('#t12')) { clearInterval(t); r(); } }, 10); })`);
+    await p.check('sayfa hâlâ yükleniyor', `document.readyState`, 'loading');
+    await p.check('yükleme bitmeden eski mesaj bulanık', `hid('#t0')`);
+    await p.check('yükleme bitmeden sohbet listesi bulanık', `hid('#pane-side')`);
+    await p.check('yükleme bitmeden sağlık alarm vermiyor', `JSON.stringify(window.__wpg.health().problems)`, '[]');
+});
+
+scenario('medya', async p => {
+    await p.fresh();
+    await p.check('küçük yer tutucu gerçek fotoğrafa dönünce bulanık', `(async () => {
         const i = document.createElement('img'); i.id = 'grow'; i.style.cssText = 'width:16px;height:16px;display:block';
         document.querySelector('#t11').append(i); await tick(); const small = !hid('#grow');
         i.style.cssText = '${box}'; i.src = '${PNG}'; await tick(); return small && hid('#grow'); })()`);
+    await p.ev(`document.body.insertAdjacentHTML('beforeend', '<div data-testid="media-viewer-modal"><img id="buyuk" style="${box}"></div>'); tick()`);
+    await p.check('tam ekran görüntüleyici açık', `hid('#buyuk')`, false);
+    await p.leave();
+    await p.check('imleç çıksa da tam ekran görüntüleyici açık', `hid('#buyuk')`, false);
+    await p.check('oynayan video yok', `window.__wpg.playing()`, false);
+});
 
-    const addQuotes = `(() => { document.querySelector('#t1').insertAdjacentHTML('beforebegin', ${JSON.stringify(quote('old'))});
+scenario('alıntı', async p => {
+    await p.fresh();
+    await p.check('alıntı eklendiği anda bulanık', `(async () => {
+        document.querySelector('#t1').insertAdjacentHTML('beforebegin', ${JSON.stringify(quote('old'))});
         document.querySelector('#t11').insertAdjacentHTML('beforebegin', ${JSON.stringify(quote('new'))});
-        document.querySelector('#foot').innerHTML = ${JSON.stringify(quote('foot'))}; })()`;
-    await fresh();
-    await check('alıntı eklendiği anda bulanık', `(async () => { ${addQuotes}; await null; return hid('#qtnew') && hid('#qtfoot'); })()`);
-    await ev('tick()');
-    await check('son mesajdaki alıntı bulanık', `hid('#qtnew')`);
-    await check('son mesajın kendi metni açık', `hid('#t11')`, false);
-    await check('alıntılanan kişinin adı açık', `hid('#qnew [data-testid="author"]')`, false);
-    await check('yanıt yazarken üstteki alıntı bulanık', `hid('#qtfoot')`);
-    await check('eski mesajdaki alıntı bulanık', `hid('#qtold')`);
-    await check('eski mesajda gönderen adı alıntıyla da açık', `hid('#mc1 .top [data-testid="author"]')`, false);
-    await check('alıntıyla sağlık kontrolü temiz', `window.__wpg.health().ok`);
-    const q = await ev(`(() => { const r = document.querySelector('#t11').getBoundingClientRect(); return [r.x + 5, r.y + 5]; })()`);
-    await mouse(...q); await ev('tick()');
-    await check('fare sohbetteyken alıntılar açık', `hid('#qtnew') || hid('#qtfoot') || hid('#qtold')`, false);
-    await mouse(890, 1390); await ev('tick()');
-    await ev(`window.__wpg.update({ showAuthors: false }); tick()`);
-    await check('isimler gizliyken alıntılanan ad da gizli', `hid('#qnew [data-testid="author"]')`);
-    await ev(`window.__wpg.update({ blurMessages: false }); tick()`);
-    await check('mesaj bulanıklığı kapalıyken alıntı açık', `hid('#qtnew')`, false);
+        document.querySelector('#foot').insertAdjacentHTML('afterbegin', ${JSON.stringify(quote('foot'))});
+        await null; return hid('#qtnew') && hid('#qtfoot'); })()`);
+    await p.tick();
+    await p.check('son mesajdaki alıntı bulanık', `hid('#qtnew')`);
+    await p.check('son mesajın kendi metni açık', `hid('#t11')`, false);
+    await p.check('alıntılanan kişinin adı açık', `hid('#qnew [data-testid="author"]')`, false);
+    await p.check('yanıt yazarken üstteki alıntı bulanık', `hid('#qtfoot')`);
+    await p.check('eski mesajdaki alıntı bulanık', `hid('#qtold')`);
+    await p.check('eski mesajda gönderen adı alıntıyla da açık', `hid('#mc1 .top [data-testid="author"]')`, false);
+    await p.check('alıntıyla sağlık kontrolü temiz', `JSON.stringify(window.__wpg.health().problems)`, '[]');
+    await p.over('#t11');
+    await p.check('fare sohbetteyken alıntılar açık', `hid('#qtnew') || hid('#qtfoot') || hid('#qtold')`, false);
+    await p.over('#player');
+    await p.set({ showAuthors: false });
+    await p.check('isimler gizliyken alıntılanan ad da gizli', `hid('#qnew [data-testid="author"]')`);
+    await p.set({ blurMessages: false });
+    await p.check('mesaj bulanıklığı kapalıyken alıntı açık', `hid('#qtnew')`, false);
+});
 
-    for (const mode of ['panic', 'unfocused']) {
-        await fresh({ [mode]: true });
-        await check(`${mode}: son mesaj gizli`, `hid('#t11')`);
-        await check(`${mode}: uygulama kökü dışındaki pencere gizli`, `hid('#portal')`);
-        await check(`${mode}: sağlık kontrolü temiz`, `window.__wpg.health().ok`);
-        await check(`${mode}: kök öğenin adı değişse de gizli`, `(document.querySelector('#app').id = 'yeni', hid('#t11'))`);
-        await ev(`window.__wpg.update({ ${mode}: false }); tick()`);
-        await check(`${mode} kapanınca açılıyor`, `hid('#t11')`, false);
-    }
+for (const mode of ['panic', 'unfocused']) scenario(mode, async p => {
+    await p.fresh({ [mode]: true });
+    await p.check('son mesaj gizli', `hid('#t11')`);
+    await p.check('uygulama kökü dışındaki pencere gizli', `hid('#portal')`);
+    await p.check('sağlık kontrolü temiz', `JSON.stringify(window.__wpg.health().problems)`, '[]');
+    await p.over('#t11');
+    await p.check('imleç üstündeyken de gizli', `hid('#t11')`);
+    await p.check('kök öğenin adı değişse de gizli', `(document.querySelector('#app').id = 'yeni', hid('#t11'))`);
+    await p.set({ [mode]: false });
+    await p.check('kapanınca açılıyor', `hid('#t11')`, false);
+});
 
-    // Geçiş: odak kaybı yumuşak başlar, panik ilk anda tam bulanıktır.
-    const first = (mode) => `(() => { window.__wpg.update({ ${mode}: true }); return parseFloat(getComputedStyle(document.querySelector('#mount')).filter.slice(5)); })()`;
-    await fresh();
-    await check('odak kaybı yumuşak geçiyor', `${first('unfocused')} < 28`);
-    await ev('tick()');
-    await check('odak kaybı tam bulanıklıkla bitiyor', `getComputedStyle(document.querySelector('#mount')).filter`, 'blur(28px)');
-    await fresh();
-    await check('panik ilk anda tam bulanık', first('panic'), 28);
-    await fresh();
-    await check('pencere gizliyken geçiş beklenmiyor', `(document.body.classList.add('wpg-hidden'), ${first('unfocused')})`, 28);
+// Geçiş: odak kaybı yumuşak başlar, panik ilk anda tam bulanıktır.
+scenario('geçişler', async p => {
+    const first = (mode) => `(() => { window.__wpg.update({ ${mode}: true }); return parseFloat(getComputedStyle(document.querySelector('#mount')).filter.slice(5)) || 0; })()`;
+    await p.fresh();
+    await p.check('odak kaybı yumuşak geçiyor', `${first('unfocused')} < 28`);
+    await p.tick();
+    await p.check('odak kaybı tam bulanıklıkla bitiyor', `getComputedStyle(document.querySelector('#mount')).filter`, 'blur(28px)');
+    await p.set({ unfocused: false });
+    await p.check('panik ilk anda tam bulanık', first('panic'), 28);
+    await p.set({ panic: false });
+    await p.check('pencere gizliyken geçiş beklenmiyor', `(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange')); return ${first('unfocused')}; })()`, 28);
+});
 
-    await fresh();
-    const at = await ev(`(() => { const r = document.querySelector('#t11').getBoundingClientRect(); return [r.x + 5, r.y + 5]; })()`);
-    await mouse(...at); await ev('tick()');
-    await check('okuma modu: fare sohbetteyken eski mesaj açık', `hid('#t0')`, false);
-    await check('okuma modu: fare sohbetteyken sabit mesaj açık', `hid('#pin')`, false);
-    await mouse(890, 1390); await ev('tick()');
-    await check('okuma modu: fare çıkınca eski mesaj bulanık', `hid('#t0')`);
+scenario('okuma modu', async p => {
+    await p.fresh();
+    await p.over('#t11');
+    await p.check('fare sohbetteyken eski mesaj açık', `hid('#t0')`, false);
+    await p.check('fare sohbetteyken sabit mesaj açık', `hid('#pin')`, false);
+    await p.over('#player');
+    await p.check('fare sohbetten çıkınca eski mesaj bulanık', `hid('#t0')`);
+    await p.set({ readWholeChat: false });
+    await p.over('#t0');
+    await p.check('okuma modu kapalı: yalnız üstündeki mesaj açık', `!hid('#t0') && hid('#t1')`);
+    await p.set({ revealWithCtrl: true });
+    await p.check('Ctrl şartı: basılı değilken kapalı', `hid('#t0')`);
+    await p.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17, modifiers: 2 });
+    await p.tick();
+    await p.check('Ctrl şartı: basılıyken açık', `hid('#t0')`, false);
+    await p.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Control', code: 'ControlLeft', windowsVirtualKeyCode: 17 });
+    await p.tick();
+    await p.check('Ctrl şartı: bırakınca kapanıyor', `hid('#t0')`);
+});
+
+scenario('gönderen adı kapalı', async p => {
+    await p.fresh({ showAuthors: false, hideNames: true });
+    await p.check('eski mesajda gönderen adı da bulanık', `hid('#mc0 [data-testid="author"]')`);
+    await p.check('son mesaj açık', `hid('#t11')`, false);
+    await p.check('sohbet başlığı bulanık', `hid('[data-testid="conversation-info-header"]')`);
+    await p.leave();
+    await p.check('imleç çıkınca son mesaj kapanıyor', `hid('#t11')`);
+});
+
+scenario('kendime mesaj', async p => {
+    await p.fresh();
+    await p.ev(`document.querySelector('#main header').insertAdjacentHTML('beforeend', '<span data-testid="you-label">Siz</span>'); tick()`);
+    await p.check('eski mesaj açık', `hid('#t0')`, false);
+    await p.check('fotoğraf açık', `hid('#photo')`, false);
+    await p.leave();
+    await p.check('imleç çıksa da açık', `hid('#t0') || hid('#t11')`, false);
+});
+
+// WhatsApp yapısını değiştirirse açık kalmak yerine bölge kapanmalı.
+scenario('yapı değişince: mesajlar', async p => {
+    await p.fresh({ fallbackAfter: 100 });
+    await p.ev(`document.querySelectorAll('[role="row"]').forEach(r => r.removeAttribute('role')); document.querySelector('#rows').append(document.createElement('i')); tick(500)`);
+    await p.check('satırlar tanınmayınca mesajlar kapalı', `hid('#t0') && hid('#t11')`);
+    await p.check('başlık ve yazma alanı açık kalıyor', `hid('#main header') || hid('#box')`, false);
+    await p.check('sağlık kontrolü bildiriyor', `window.__wpg.health().ok`, false);
+    await p.over('#t0');
+    await p.check('imleç üstüne gelince açılıyor', `hid('#t0')`, false);
+});
+scenario('yapı değişince: liste', async p => {
+    await p.fresh({ fallbackAfter: 100 });
+    await p.ev(`document.querySelector('#pane-side').id = 'baska'; document.querySelector('#rows').append(document.createElement('i')); tick(500)`);
+    await p.check('liste tanınmayınca sol sütun kapalı', `hid('#baska')`);
+    await p.check('sağlık kontrolü bildiriyor', `window.__wpg.health().ok`, false);
+    await p.over('#baska');
+    await p.check('imleç üstüne gelince açılıyor', `hid('#baska')`, false);
+});
+scenario('yapı değişince: tüm sayfa', async p => {
+    await p.fresh({ fallbackAfter: 100 });
+    await p.ev(`document.querySelector('#mount').innerHTML = '<div id="x">' + '<div role="button">Kişi: mesaj</div>'.repeat(40) + '</div>'; tick(700)`);
+    await p.leave();
+    await p.check('hiçbir şey tanınmayınca sayfa kapalı', `hid('#x')`);
+    await p.check('sağlık kontrolü bildiriyor', `window.__wpg.health().ok`, false);
+    await p.over('#x');
+    await p.check('imleç üstüne gelince açılıyor', `hid('#x')`, false);
+    await p.set({ panic: true });
+    await p.check('panik yedek korumayı deliyor mu: hayır', `hid('#x')`);
+    await p.set({ panic: false });
+    await p.leave();
+    await p.ev(`document.querySelector('#mount').innerHTML = '<div id="y"><canvas></canvas><div role="button">Bağlan</div></div>'; tick(1000)`);
+    await p.check('giriş ekranı kapanmıyor', `hid('#y')`, false);
+});
+scenario('boş sohbet', async p => {
+    await p.fresh({ fallbackAfter: 100 });
+    await p.ev(`document.querySelector('#rows').innerHTML = '<span id="bos">Bugün</span>'; tick(500)`);
+    await p.check('boş sohbette yedek koruma devreye girmiyor', `hid('#bos')`, false);
+});
+
+scenario('söküm', async p => {
+    await p.fresh({ unfocused: true, hideNames: true });
+    await p.ev(`window.__wpg.teardown(); document.querySelector('#rows').append(document.createElement('i')); tick()`);
+    await p.check('sökülünce hiçbir şey bulanık değil', `hid('#t0') || hid('#pane-side') || hid('#photo')`, false);
+    await p.check('sökülünce sayfada durum işareti kalmıyor', `[...document.documentElement.attributes].filter(a => a.name.startsWith('data-wpg')).length
+        + [...document.body.classList].filter(c => c.startsWith('wpg-')).length`, 0);
+});
+
+// ---- Koşucu -----------------------------------------------------------------------------------
+
+const WORKERS = 6;
+let failed = 0, passed = 0;
+const kill = setTimeout(() => { console.log('ZAMAN AŞIMI'); chrome.kill(); process.exit(2); }, 45000);
+try {
+    const url = await new Promise((ok, no) => {
+        let buf = '';
+        chrome.stderr.on('data', d => { buf += d; const m = buf.match(/ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\w-]+/); if (m) ok(m[0]); });
+        chrome.on('exit', () => no(new Error('Chrome kapandı')));
+    });
+    const browser = await connect(url);
+    const queue = scenarios.map((s, i) => ({ ...s, i })), done = [];
+    await Promise.all(Array.from({ length: Math.min(WORKERS, queue.length) }, async () => {
+        for (let s; (s = queue.shift());) {
+            const p = await Page.open(browser, new URL(url).port); // her senaryo kendi penceresinde
+            try { await s.run(p); } catch (e) { p.failed++; p.lines.push('  HATA   ' + e.message); }
+            done[s.i] = `${s.name}\n${p.lines.join('\n')}`;
+            failed += p.failed; passed += p.lines.length - p.failed;
+        }
+    }));
+    console.log(done.join('\n'));
 } catch (e) { failed++; console.log('HATA', e.message); }
 finally {
     clearTimeout(kill);
+    server.closeAllConnections(); server.close();
     const gone = new Promise(r => chrome.on('exit', r));
     chrome.kill(); await Promise.race([gone, new Promise(r => setTimeout(r, 3000))]);
     try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { }

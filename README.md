@@ -1,4 +1,4 @@
-# WhatsApp Gizlilik
+# WhatsApp Gizlilik Sistemi
 
 Bilgisayardaki **resmi WhatsApp Desktop** (Microsoft Store) uygulamasında sohbet listesini, eski mesajları ve sohbet başlığını bulanıklaştırır. Yanındaki biri ekranına baktığında sohbetlerin okunmasın diye yapıldı.
 
@@ -20,7 +20,7 @@ HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments
 
 Bu ayar **yalnız WhatsApp'ı** etkiler. Tepsi uygulaması bu yerel porttan (Chrome DevTools Protocol) WhatsApp sayfasına bağlanır, `web/privacy.js` dosyasını içine yerleştirir ve ayarları canlı olarak gönderir. WhatsApp sayfası yenilendiğinde ya da uygulama yeniden açıldığında kendiliğinden tekrar bağlanır. WhatsApp'ın dosyalarına dokunulmaz, uygulama güncellense de çalışmaya devam eder.
 
-> **Güvenlik notu:** Port yalnız `127.0.0.1`'den erişilebilir, ama WhatsApp açıkken bu bilgisayarda çalışan **herhangi bir program** bu porta bağlanıp WhatsApp oturumunu okuyabilir. Bilgisayarına güvenmediğin bir yazılım varsa kullanma. Kurulum tepsi menüsündeki **Kurulumu kaldır** ile tamamen geri alınır.
+> **Güvenlik notu:** Port yalnız `127.0.0.1`'den erişilebilir, ama WhatsApp açıkken bu bilgisayarda çalışan **herhangi bir program** bu porta bağlanıp WhatsApp oturumunu okuyabilir. Bilgisayarına güvenmediğin bir yazılım varsa kullanma. Kurulum tepsi menüsündeki **Gelişmiş ayarlar → Kaldır…** ile tamamen geri alınır.
 
 ## Kullanım
 
@@ -33,10 +33,10 @@ Tepsideki simge (saatin yanında):
 | Seviye | Ne yapar |
 |---|---|
 | Hafif | Listede yalnız mesaj önizlemeleri ve eski mesajlar bulanık, son 10 mesaj açık |
-| Normal (varsayılan) | Liste ve eski mesajlar bulanık, son 5 mesajın yazısı açık; fotoğraf, GIF ve çıkartmalar her zaman bulanık; WhatsApp arkadayken ya da 5 dk boşta kalınca tümü gizli |
+| Normal (varsayılan) | Liste ve eski mesajlar bulanık, imleç WhatsApp'ın içindeyken son 5 mesajın yazısı açık; fotoğraf, GIF ve çıkartmalar her zaman bulanık; WhatsApp arkadayken ya da 5 dk boşta kalınca tümü gizli |
 | Sıkı | Her şey bulanık (medya ve başlık dahil), yalnız Ctrl basılıyken açılır, 1 dk boşta kalınca tümü gizli |
 
-**Okuma:** fare sohbet alanındayken o sohbetin bütün mesajları açılır, yukarı kaydırarak rahatça okursun. Fare çıkınca ya da WhatsApp arkaya geçince yeniden bulanıklaşır. Mesajlar anında açılır, kapanırken kısa bekler (titreme olmaz). Gelişmiş ayarlardan kapatılırsa her mesaj yalnız kendi üstüne gelince açılır.
+**Okuma:** fare sohbet alanındayken o sohbetin bütün mesajları açılır, yukarı kaydırarak rahatça okursun. Fare çıkınca ya da WhatsApp arkaya geçince yeniden bulanıklaşır. İmleç WhatsApp penceresinden tamamen çıkarsa son mesajlar da kapanır; o sırada yazarsan yazdığın sürece açık kalırlar. Mesajlar anında açılır, kapanırken kısa bekler (titreme olmaz). Gelişmiş ayarlardan kapatılırsa her mesaj yalnız kendi üstüne gelince açılır.
 
 ### Kısayollar (her yerde çalışır)
 
@@ -46,10 +46,13 @@ Tepsideki simge (saatin yanında):
 | `Ctrl+Alt+B` | Sohbet listesi bulanıklığı |
 | `Ctrl+Alt+M` | Eski mesaj bulanıklığı |
 
+Bir kısayol başka bir uygulamadaysa yerine `Ctrl+Alt+Shift+` aynı harf kullanılır; menüde çalışan tuş yazar.
+
 ### Tüm seçenekler (Gelişmiş ayarlar)
 
-- Sohbet listesini gizle; ya da listede yalnız mesaj önizlemelerini gizle (isimler görünür)
+- Sohbet listesini (arşiv, kilitli sohbetler ve sesli mesaj mini oynatıcısı dahil) gizle; ya da listede yalnız mesaj önizlemelerini gizle (isimler görünür)
 - Eski mesajları gizle; görünür son mesaj sayısı (1 / 3 / 5 / 10 / 20)
+- İmleç WhatsApp'tan çıkınca son mesajları da gizle (Normal ve Sıkı'da açık)
 - Kendime mesaj sohbetini hiç bulanıklaştırma (varsayılan açık)
 - Medya penceresi (tüm sohbetlerin medyası), yıldızlı mesajlar, sohbet içi arama ve kişi/grup bilgisinde içeriği gizle; yuvarlak profil fotoğrafları ve kendin açtığın tam ekran fotoğraf/video açık kalır
 - Bulanık mesajlarda gönderen adını göster (grup sohbetlerinde kimin yazdığı görünür, ne yazdığı bulanık; Sıkı seviyede kapalı)
@@ -58,8 +61,8 @@ Tepsideki simge (saatin yanında):
 - Okuma modu (fare sohbetteyken tüm mesajlar açık)
 - Yalnız Ctrl basılıyken aç
 - WhatsApp odakta değilken tümünü gizle
-- Boşta kalınca panik modu (1 / 3 / 5 / 10 dk): fareyi oynatınca ya da bir tuşa basınca kendiliğinden kalkar (ekran koruyucu gibi); elle açılan panik yalnız `Ctrl+Alt+H` ile kapanır
-- Ekran paylaşılırken gizle (varsayılan açık): Meet, Teams, Zoom ya da tarayıcıdan (Chrome, Edge, Brave, Opera, Firefox) ekran paylaşmaya başlayınca WhatsApp kendiliğinden tamamen gizlenir; paylaşım bitince geri açılır. Göstermek istersen `Ctrl+Alt+H`. Paylaşan uygulamanın "paylaşılıyor" çubuğuna bakar; Discord yayını gibi çubuğu olmayan paylaşımlar algılanmaz
+- Boşta kalınca panik modu (1 / 3 / 5 / 10 dk): fareyi oynatınca ya da bir tuşa basınca kendiliğinden kalkar (ekran koruyucu gibi); elle açılan panik yalnız `Ctrl+Alt+H` ile kapanır. WhatsApp görüşmesi sürerken ya da WhatsApp'ta video izlerken devreye girmez
+- Ekran paylaşılırken gizle (varsayılan açık): Meet, Teams, Zoom ya da tarayıcıdan (Chrome, Edge, Brave, Opera, Firefox) ekran paylaşmaya başlayınca WhatsApp kendiliğinden tamamen gizlenir; paylaşım bitince geri açılır. Göstermek istersen `Ctrl+Alt+H`. Paylaşan uygulamanın "paylaşılıyor" çubuğuna, çubuğu olmayanlar (Discord yayını, OBS kaydı…) için Windows'un ekran yakalama kaydına bakar
 - Projektör / tanınmayan ekran bağlanınca gizle (varsayılan açık): ilk açılışta bağlı ekranlar tanıdık sayılır; daha önce görülmemiş bir ekran (projektör, toplantı odası TV'si, çoğaltma kipi dahil) bağlanınca gizler, çıkarılınca açar. Yeni monitörünü "Şu an bağlı ekranları tanıdık say" ile ekle
 - Sabitlenmiş mesaj şeridi de eski mesajlarla birlikte gizlenir
 - Yanıtlardaki alıntı kutusu, mesaj son 5'in içinde olsa da gizlenir; yanıt yazarken üstte çıkan alıntı da. Alıntılanan kişinin adı açık kalır
@@ -88,11 +91,11 @@ Yeni bir sürümü aynı şekilde açınca kurulu sürümü günceller.
 
 ## Sorun olursa
 
-Uygulama 15 saniyede bir korumanın gerçekten çalıştığını denetler (sohbet listesi bulunuyor mu, eski mesajlar bulanık mı, stil yüklü mü). WhatsApp arayüzü değişip koruma sessizce bozulursa tepsi simgesine turuncu nokta gelir ve bildirim çıkar. Panik modu (`Ctrl+Alt+H`) her durumda çalışır.
+Uygulama 15 saniyede bir korumanın gerçekten çalıştığını denetler (sohbet listesi bulunuyor mu, eski mesajlar bulanık mı, stil yüklü mü). WhatsApp arayüzü değişip koruma sessizce bozulursa tepsi simgesine turuncu nokta gelir ve bildirim çıkar. Liste ya da mesajlar hiç tanınmazsa o bölge açık kalmak yerine tümüyle bulanıklaşır, imleç üstüne gelince açılır. Panik modu (`Ctrl+Alt+H`) her durumda çalışır.
 
-Panik ya da odak dışı gizleme açıkken katmanın sayfayı gerçekten örttüğü de denetlenir. `Ctrl+Alt+H` başka bir uygulamadaysa açılışta uyarı çıkar.
+Panik ya da odak dışı gizleme açıkken katmanın sayfayı gerçekten örttüğü de denetlenir. `Ctrl+Alt+H` da yedeği de başka bir uygulamadaysa açılışta uyarı çıkar.
 
-Hatalar `%APPDATA%\\WhatsAppGizlilik\\log.txt` dosyasına yazılır.
+Hatalar `%APPDATA%\WhatsAppGizlilik\log.txt` dosyasına yazılır.
 
 ## Test
 
@@ -109,6 +112,7 @@ Tepsi menüsü → **Gelişmiş ayarlar → Kaldır…** WhatsApp bağlantısın
 ## Bilinen sınırlar
 
 - WhatsApp'ın kendi bildirimleri (Windows bildirimi) bu uygulamanın dışında kalıyor. Mesaj önizlemesini kapatmak için WhatsApp'ta: *Siz → Bildirimler → Önizlemeleri göster* kapalı olmalı.
+- WhatsApp simge durumuna küçültülünce görev çubuğundaki küçük önizleme, pencerenin küçültülmeden önceki son görüntüsünü gösterebilir.
 - WhatsApp arayüz kodunu değiştirirse seçiciler (`#pane-side`, `#main`, `div[role="row"]`) güncellenmeli: `desktop/WhatsAppGizlilik/web/privacy.js`.
 
 ## Chrome eklentisi (WhatsApp Web)

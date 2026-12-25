@@ -29,6 +29,8 @@ static class Program
             var fails = ShareDetector.SelfTest();
             Log.Info($"DIAG selftest: {(fails.Count == 0 ? "tamam" : string.Join(" | ", fails))}");
             Log.Info($"DIAG paylaşım: {ShareDetector.ActiveShare() ?? "yok"}");
+            Log.Info($"DIAG ekranı yakalayan: {CaptureRecords.ActiveSharer() ?? "yok"}, WhatsApp mikrofonda: {WhatsAppHost.IsUsingMicrophone()}, " +
+                     $"imleç WhatsApp'ta: {WhatsAppHost.IsUnderCursor()}, önde: {WhatsAppHost.IsForeground()}");
             Log.Info($"DIAG monitörler: {string.Join(", ", ShareDetector.ActiveMonitors())}");
             Log.Info($"DIAG tanıdık: {string.Join(", ", AppSettings.Load().KnownMonitors)}");
             return;

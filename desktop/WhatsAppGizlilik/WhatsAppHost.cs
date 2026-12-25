@@ -103,13 +103,23 @@ static class WhatsAppHost
 
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out Point p);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
+    const uint GA_ROOTOWNER = 3;
 
     /// Ön plandaki pencere WhatsApp'a mı ait?
-    public static bool IsForeground()
+    public static bool IsForeground() => Owns(GetForegroundWindow());
+
+    /// İmleç WhatsApp'ın bir penceresinin (ya da onun açtığı menünün) üstünde mi?
+    public static bool IsUnderCursor() => GetCursorPos(out var p) && Owns(WindowFromPoint(p));
+
+    // Sayfanın pencereleri ve menüleri msedgewebview2 sürecinindir: asıl sahibine bak.
+    static bool Owns(IntPtr h)
     {
-        var h = GetForegroundWindow();
         if (h == IntPtr.Zero) return false;
-        GetWindowThreadProcessId(h, out var pid);
+        var root = GetAncestor(h, GA_ROOTOWNER);
+        GetWindowThreadProcessId(root == IntPtr.Zero ? h : root, out var pid);
         try
         {
             using var p = Process.GetProcessById((int)pid);
@@ -117,4 +127,7 @@ static class WhatsAppHost
         }
         catch { return false; }
     }
+
+    /// WhatsApp şu an mikrofonu kullanıyor mu (görüşme ya da ses kaydı)?
+    public static bool IsUsingMicrophone() => CaptureRecords.InUse("microphone", Aumid.Split('!')[0]);
 }

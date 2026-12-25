@@ -171,6 +171,9 @@ public static class ShareDetector
             ("chrome", "Chrome_WidgetWin_1", "Küçük pencere", 63, 0x200100, false),           // üstte değil
         };
         var fails = new List<string>();
+        if (CaptureRecords.SharerName("C:#Users#x#AppData#Local#Discord#app-1.0#Discord.exe") != "Discord") fails.Add("Discord kaydı tanınmadı");
+        if (CaptureRecords.SharerName("C:#Windows#System32#svchost.exe") != null) fails.Add("Windows bileşeni paylaşım sayıldı");
+        if (!CaptureRecords.IsOpen(5L, 0L) || CaptureRecords.IsOpen(5L, 9L) || CaptureRecords.IsOpen(null, null)) fails.Add("yakalama kaydı yanlış yorumlandı");
         var mine = new[] { "DISPLAY#CSO161A#5&268cbed4&0&UID4357" };
         if (HasUnknownMonitor(new[] { "DISPLAY#CSO161A#4&99&0&UID1" }, mine)) fails.Add("aynı ekran başka portta yabancı sayıldı");
         if (!HasUnknownMonitor(new[] { mine[0], "DISPLAY#EPS1234#5&1&0&UID2" }, mine)) fails.Add("projektör tanınmadı");

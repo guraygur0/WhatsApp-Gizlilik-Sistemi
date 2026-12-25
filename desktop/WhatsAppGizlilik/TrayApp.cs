@@ -12,7 +12,7 @@ namespace WhatsAppGizlilik;
 public sealed class TrayApp : Form
 {
     const int HK_PANIC = 1, HK_CHATS = 2, HK_MESSAGES = 3;
-    const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
+    const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
     const int WM_HOTKEY = 0x0312;
 
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hWnd, int id, uint mods, uint vk);
@@ -47,17 +47,17 @@ public sealed class TrayApp : Form
             case Level.Hafif:
                 s.BlurChats = true; s.PreviewOnly = true; s.BlurMessages = true; s.VisibleMessages = 10;
                 s.AlwaysBlurMedia = false; s.HideNames = false; s.RevealWithCtrl = false;
-                s.BlurOnUnfocus = false; s.IdleMinutes = 0; s.BlurAmount = 6; s.ReadWholeChat = true; s.ShowAuthors = true;
+                s.BlurOnUnfocus = false; s.CloseOnLeave = false; s.IdleMinutes = 0; s.BlurAmount = 6; s.ReadWholeChat = true; s.ShowAuthors = true;
                 break;
             case Level.Normal:
                 s.BlurChats = true; s.PreviewOnly = false; s.BlurMessages = true; s.VisibleMessages = 5;
                 s.AlwaysBlurMedia = true; s.HideNames = false; s.RevealWithCtrl = false;
-                s.BlurOnUnfocus = true; s.IdleMinutes = 5; s.BlurAmount = 10; s.ReadWholeChat = true; s.ShowAuthors = true;
+                s.BlurOnUnfocus = true; s.CloseOnLeave = true; s.IdleMinutes = 5; s.BlurAmount = 10; s.ReadWholeChat = true; s.ShowAuthors = true;
                 break;
             case Level.Siki:
                 s.BlurChats = true; s.PreviewOnly = false; s.BlurMessages = true; s.VisibleMessages = 1;
                 s.AlwaysBlurMedia = true; s.HideNames = true; s.RevealWithCtrl = true;
-                s.BlurOnUnfocus = true; s.IdleMinutes = 1; s.BlurAmount = 16; s.ReadWholeChat = false; s.ShowAuthors = false;
+                s.BlurOnUnfocus = true; s.CloseOnLeave = true; s.IdleMinutes = 1; s.BlurAmount = 16; s.ReadWholeChat = false; s.ShowAuthors = false;
                 break;
         }
     }
@@ -77,7 +77,8 @@ public sealed class TrayApp : Form
                t.BlurChats == s.BlurChats && t.PreviewOnly == s.PreviewOnly && t.BlurMessages == s.BlurMessages &&
                 t.VisibleMessages == s.VisibleMessages && t.AlwaysBlurMedia == s.AlwaysBlurMedia && t.HideNames == s.HideNames &&
                 t.RevealWithCtrl == s.RevealWithCtrl && t.BlurOnUnfocus == s.BlurOnUnfocus && t.IdleMinutes == s.IdleMinutes &&
-                t.BlurAmount == s.BlurAmount && t.ReadWholeChat == s.ReadWholeChat && t.ShowAuthors == s.ShowAuthors;
+                t.BlurAmount == s.BlurAmount && t.ReadWholeChat == s.ReadWholeChat && t.ShowAuthors == s.ShowAuthors &&
+                t.CloseOnLeave == s.CloseOnLeave;
 
     readonly AppSettings _s = AppSettings.Load();
     readonly NotifyIcon _tray = new();
@@ -92,8 +93,12 @@ public sealed class TrayApp : Form
     bool _idlePanic; // panik boşta kalındığı için mi açıldı (girdi gelince kendiliğinden kapanır)
     bool _exposePanic; // panik ekran paylaşımı/projektör yüzünden mi açıldı (bitince kendiliğinden kapanır)
     string? _exposedBy; // şu an ekranı kim gösteriyor (null: kimse)
+    string? _sharer; // önceki yoklamada ekranı yakalayan uygulama
+    bool _idleBusy, _pointerIn;
     int _tick;
-    bool _panicKeyOk = true;
+    // Gerçekte kaydedilen tuşlar (null: ikisi de başka uygulamada).
+    string? _keyPanic, _keyChats, _keyMessages;
+    string PanicHint => _keyPanic ?? "tepsi menüsü";
 
     ToolStripMenuItem _miStatus = null!, _miPause = null!, _miPanic = null!;
 
@@ -131,8 +136,7 @@ public sealed class TrayApp : Form
             var idle = IdleTime();
             if (_s.IdleMinutes > 0 && !_s.Paused && !_panic && idle >= TimeSpan.FromMinutes(_s.IdleMinutes))
             {
-                SetPanic(true, "Boşta kalındı — fareyi oynatınca açılır");
-                _idlePanic = true;
+                IdlePanicAsync();
             }
             else if (_idlePanic && idle < TimeSpan.FromSeconds(2))
             {
@@ -144,6 +148,7 @@ public sealed class TrayApp : Form
             if (++_tick % 4 == 0) CheckExposure(); // 2 sn'de bir
 
             CheckFocus();
+            CheckPointer();
         };
         _focusTimer.Start();
 
@@ -159,9 +164,14 @@ public sealed class TrayApp : Form
         _hookMin = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, IntPtr.Zero, _winEventProc, 0, 0,
             WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
 
-        if (!_panicKeyOk)
+        if (_keyPanic == null)
             BeginInvoke(() => _tray.ShowBalloonTip(8000, "Panik kısayolu çalışmıyor",
-                "Ctrl+Alt+H'yi başka bir uygulama kullanıyor. Panik modunu tepsi menüsünden açabilirsin.", ToolTipIcon.Warning));
+                "Ctrl+Alt+H ve Ctrl+Alt+Shift+H'yi başka uygulamalar kullanıyor. Panik modunu tepsi menüsünden açabilirsin.", ToolTipIcon.Warning));
+
+        // Duraklatma kalıcıdır: unutulursa günlerce korumasız kalınır.
+        if (_s.Paused && !firstRun)
+            BeginInvoke(() => _tray.ShowBalloonTip(8000, "Gizlilik duraklatılmış durumda",
+                "Sohbetlerin açık görünüyor. Sürdürmek için simgeye sol tıkla.", ToolTipIcon.Warning));
 
         if (firstRun)
         {
@@ -170,7 +180,7 @@ public sealed class TrayApp : Form
             {
                 if (!WhatsAppHost.IsSetUp()) await SetUpAsync(confirm: false);
                 _tray.ShowBalloonTip(7000, "WhatsApp Gizlilik hazır",
-                    "Artık bilgisayar açılınca kendiliğinden başlar.\nSol tık: duraklat/sürdür · Sağ tık: ayarlar · Ctrl+Alt+H: panik",
+                    "Artık bilgisayar açılınca kendiliğinden başlar.\nSol tık: duraklat/sürdür · Sağ tık: ayarlar · Panik: " + PanicHint,
                     ToolTipIcon.Info);
             });
         }
@@ -184,7 +194,18 @@ public sealed class TrayApp : Form
     /// Ayar şeması değişince eski seviyedeki kullanıcıyı yeni seviyesine taşı.
     void MigrateSettings()
     {
-        if (_s.Schema >= 1) return;
+        if (_s.Schema >= 2) return;
+        if (_s.Schema == 1)
+        {
+            // 2.9: "imleç çıkınca kapat" eklendi (varsayılan açık). Hafif seviyedeki kullanıcı Hafif'te kalsın.
+            var hafif = new AppSettings();
+            ApplyLevel(hafif, Level.Hafif);
+            hafif.CloseOnLeave = _s.CloseOnLeave;
+            if (SameLevel(_s, hafif)) _s.CloseOnLeave = false;
+            _s.Schema = 2;
+            _s.Save();
+            return;
+        }
         // 2.2'deki Normal = bugünkü Normal'den yalnız medya farkı: o kullanıcıyı yeni Normal'e al.
         var oldNormal = new AppSettings();
         ApplyLevel(oldNormal, Level.Normal);
@@ -192,7 +213,7 @@ public sealed class TrayApp : Form
         // 2.1/2.2 ilk açılış varsayılanları (hiç seviye seçilmemiş): boşta panik kapalı, medya açık.
         var oldDefault = new AppSettings { AlwaysBlurMedia = false, IdleMinutes = 0 };
         if (SameLevel(_s, oldNormal) || SameLevel(_s, oldDefault)) ApplyLevel(_s, Level.Normal);
-        _s.Schema = 1;
+        _s.Schema = 2;
         _s.Save();
     }
 
@@ -207,7 +228,15 @@ public sealed class TrayApp : Form
         string? reason = null;
         try
         {
-            if (_s.AutoPanicShare) reason = ShareDetector.ActiveShare();
+            if (_s.AutoPanicShare)
+            {
+                reason = ShareDetector.ActiveShare();
+                // Paylaşım çubuğu göstermeyenler (Discord yayını, OBS): Windows'un ekran yakalama kaydı.
+                // Anlık bir yakalama saymasın diye iki yoklama üst üste görülmeli.
+                var sharer = CaptureRecords.ActiveSharer();
+                if (reason == null && sharer != null && sharer == _sharer) reason = sharer + " ekranı yakalıyor";
+                _sharer = sharer;
+            }
             if (reason == null && _s.AutoPanicDisplay)
             {
                 var mons = ShareDetector.ActiveMonitors();
@@ -231,8 +260,8 @@ public sealed class TrayApp : Form
             if (!_s.Paused && !_panic)
             {
                 SetPanic(true, reason.StartsWith("yeni ekran")
-                    ? "Yeni ekran bağlandı — WhatsApp gizlendi (Ctrl+Alt+H açar)"
-                    : "Ekran paylaşılıyor — WhatsApp gizlendi (Ctrl+Alt+H açar)");
+                    ? "Yeni ekran bağlandı — WhatsApp gizlendi (açmak için: " + PanicHint + ")"
+                    : "Ekran paylaşılıyor — WhatsApp gizlendi (açmak için: " + PanicHint + ")");
                 _exposePanic = true;
             }
             else if (_idlePanic) { _idlePanic = false; _exposePanic = true; }
@@ -249,16 +278,22 @@ public sealed class TrayApp : Form
     async Task CheckHealthAsync()
     {
         if (_bridge.Current != CdpBridge.State.Connected || _s.Paused) { SetProblem(null); return; }
-        var h = await _bridge.QueryAsync("window.__wpg && window.__wpg.health ? window.__wpg.health() : null");
-        if (h == null)
+        var h = await _bridge.QueryAsync("window.__wpg && window.__wpg.health ? window.__wpg.health() : 'yok'");
+        // Yanıt yok: Windows arka plandaki sayfayı askıya almış. Komut yığmak yerine sonraki turda bak.
+        if (h == null) return;
+        if (h is not System.Text.Json.Nodes.JsonObject)
         {
-            // Script sayfada yok (ya da yanıt gelmedi): yeniden bas, bir sonraki turda tekrar bak.
-            await _bridge.ReinjectAsync();
+            await _bridge.ReinjectAsync(); // script sayfada yok: yeniden bas
             return;
         }
         var problems = h["problems"]?.AsArray().Select(x => x?.GetValue<string>()).Where(x => x != null).ToList() ?? new();
-        SetProblem(problems.Count == 0 ? null : string.Join("; ", problems));
+        // Sayfa değişirken bir an bozuk görünebilir: ancak üst üste ikinci kez görülürse uyar.
+        bool again = _suspect;
+        _suspect = problems.Count > 0;
+        if (problems.Count == 0) SetProblem(null);
+        else if (again) SetProblem(string.Join("; ", problems));
     }
+    bool _suspect;
 
     void SetProblem(string? p)
     {
@@ -269,7 +304,7 @@ public sealed class TrayApp : Form
         {
             Log.Info("SAĞLIK: " + p);
             _tray.ShowBalloonTip(8000, "WhatsApp Gizlilik — koruma eksik olabilir",
-                p + "\nWhatsApp arayüzü değişmiş olabilir. Panik (Ctrl+Alt+H) her zaman çalışır.", ToolTipIcon.Warning);
+                p + "\nWhatsApp arayüzü değişmiş olabilir. Panik (" + PanicHint + ") her zaman çalışır.", ToolTipIcon.Warning);
         }
         else if (was != null) Log.Info("SAĞLIK: düzeldi");
         ShowState(_bridge.Current);
@@ -294,6 +329,34 @@ public sealed class TrayApp : Form
         if (unf == _unfocused) return;
         _unfocused = unf;
         if (_s.BlurOnUnfocus && !_s.Paused) _bridge.Push();
+    }
+
+    /// İmleç WhatsApp'tan çıktıysa sayfaya bildir. Sayfa bunu kendi de görür; bu, kaçan olaya karşı ikinci göz.
+    void CheckPointer()
+    {
+        if (MouseButtons != MouseButtons.None) return; // sürüklerken imleç sayfaya bağlı sayılır
+        bool inside = WhatsAppHost.IsUnderCursor();
+        if (_pointerIn && !inside) _bridge.PushPointerOut();
+        _pointerIn = inside;
+    }
+
+    /// Boşta kalınca panik; görüşme sürerken ya da WhatsApp'ta video izlerken araya girmez.
+    async void IdlePanicAsync()
+    {
+        if (_idleBusy) return;
+        _idleBusy = true;
+        try
+        {
+            if (WhatsAppHost.IsUsingMicrophone()) return;
+            var playing = await _bridge.QueryAsync("!!(window.__wpg && window.__wpg.playing && window.__wpg.playing())");
+            if (playing?.GetValue<bool>() == true) return;
+            // Yanıt beklenirken durum değişmiş olabilir.
+            if (_panic || _s.Paused || _s.IdleMinutes == 0 || IdleTime() < TimeSpan.FromMinutes(_s.IdleMinutes)) return;
+            SetPanic(true, "Boşta kalındı — fareyi oynatınca açılır");
+            _idlePanic = true;
+        }
+        catch (Exception ex) { Log.Error("Boşta", ex); }
+        finally { _idleBusy = false; }
     }
 
     protected override void SetVisibleCore(bool value) => base.SetVisibleCore(false);
@@ -345,6 +408,7 @@ public sealed class TrayApp : Form
             blurElsewhere = on && _s.BlurElsewhere,
             blurMessages = on && _s.BlurMessages,
             visibleMessages = _s.VisibleMessages,
+            closeOnLeave = _s.CloseOnLeave,
             blurAmount = _s.BlurAmount,
             hideNames = on && _s.HideNames,
             panic = _panic, // panik, duraklatılmışken de çalışır
@@ -426,10 +490,12 @@ public sealed class TrayApp : Form
             return parent;
         }
 
+        static string Hint(string? key) => key == null ? "" : $"  ({key})";
+
         _miStatus = new ToolStripMenuItem("…") { Enabled = false };
         _miPause = new ToolStripMenuItem("Gizliliği duraklat", null, (_, _) => TogglePause())
         { ShortcutKeyDisplayString = "sol tık", Font = new Font(_menu.Font, FontStyle.Bold) };
-        _miPanic = new ToolStripMenuItem("Panik modu", null, (_, _) => SetPanic(!_panic)) { ShortcutKeyDisplayString = "Ctrl+Alt+H" };
+        _miPanic = new ToolStripMenuItem("Panik modu", null, (_, _) => SetPanic(!_panic)) { ShortcutKeyDisplayString = _keyPanic ?? "" };
 
         // Seviyeler doğrudan ana menüde: tek tıkla seç.
         var levelItems = new List<ToolStripItem>();
@@ -449,11 +515,12 @@ public sealed class TrayApp : Form
         var adv = new ToolStripMenuItem("Gelişmiş ayarlar");
         adv.DropDownItems.AddRange(new ToolStripItem[]
         {
-            Toggle("Sohbet listesini gizle  (Ctrl+Alt+B)", () => _s.BlurChats, v => _s.BlurChats = v),
+            Toggle("Sohbet listesini gizle" + Hint(_keyChats), () => _s.BlurChats, v => _s.BlurChats = v),
             Toggle("Listede yalnız mesaj önizlemelerini gizle", () => _s.PreviewOnly, v => _s.PreviewOnly = v),
-            Toggle("Eski mesajları gizle  (Ctrl+Alt+M)", () => _s.BlurMessages, v => _s.BlurMessages = v),
+            Toggle("Eski mesajları gizle" + Hint(_keyMessages), () => _s.BlurMessages, v => _s.BlurMessages = v),
             Choice("Görünür son mesaj sayısı", new[] { ("1", 1), ("3", 3), ("5", 5), ("10", 10), ("20", 20) },
                 () => _s.VisibleMessages, v => _s.VisibleMessages = v),
+            Toggle("İmleç WhatsApp'tan çıkınca son mesajları da gizle", () => _s.CloseOnLeave, v => _s.CloseOnLeave = v),
             Toggle("Kendime mesaj sohbetini hiç bulanıklaştırma", () => _s.ExemptSelf, v => _s.ExemptSelf = v),
             Toggle("Medya penceresi, yıldızlılar, arama ve bilgi panelini gizle", () => _s.BlurElsewhere, v => _s.BlurElsewhere = v),
             Toggle("Bulanık mesajlarda gönderen adını göster", () => _s.ShowAuthors, v => _s.ShowAuthors = v),
@@ -465,7 +532,7 @@ public sealed class TrayApp : Form
             Toggle("WhatsApp odakta değilken tümünü gizle", () => _s.BlurOnUnfocus, v => _s.BlurOnUnfocus = v),
             Choice("Boşta kalınca panik modu", new[] { ("Kapalı", 0), ("1 dk", 1), ("3 dk", 3), ("5 dk", 5), ("10 dk", 10) },
                 () => _s.IdleMinutes, v => _s.IdleMinutes = v),
-            Toggle("Ekran paylaşılırken gizle (Meet, Teams, Zoom, tarayıcı)", () => _s.AutoPanicShare, v => _s.AutoPanicShare = v),
+            Toggle("Ekran paylaşılırken gizle (Meet, Teams, Zoom, Discord, OBS…)", () => _s.AutoPanicShare, v => _s.AutoPanicShare = v),
             Toggle("Projektör / tanınmayan ekran bağlanınca gizle", () => _s.AutoPanicDisplay, v => _s.AutoPanicDisplay = v),
             new ToolStripMenuItem("Şu an bağlı ekranları tanıdık say", null, (_, _) =>
             {
@@ -550,11 +617,19 @@ public sealed class TrayApp : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        _keyPanic = Register(HK_PANIC, Keys.H);
+        _keyChats = Register(HK_CHATS, Keys.B);
+        _keyMessages = Register(HK_MESSAGES, Keys.M);
+    }
+
+    /// Ctrl+Alt+harf başka uygulamadaysa Ctrl+Alt+Shift+harf. Çalışan tuşun adını, ikisi de doluysa null döndürür.
+    string? Register(int id, Keys key)
+    {
         const uint mods = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
-        _panicKeyOk = RegisterHotKey(Handle, HK_PANIC, mods, (uint)Keys.H);
-        if (!_panicKeyOk) Log.Info("KISAYOL: Ctrl+Alt+H başka bir uygulamada");
-        if (!RegisterHotKey(Handle, HK_CHATS, mods, (uint)Keys.B)) Log.Info("KISAYOL: Ctrl+Alt+B başka bir uygulamada");
-        if (!RegisterHotKey(Handle, HK_MESSAGES, mods, (uint)Keys.M)) Log.Info("KISAYOL: Ctrl+Alt+M başka bir uygulamada");
+        if (RegisterHotKey(Handle, id, mods, (uint)key)) return $"Ctrl+Alt+{key}";
+        bool ok = RegisterHotKey(Handle, id, mods | MOD_SHIFT, (uint)key);
+        Log.Info($"KISAYOL: Ctrl+Alt+{key} başka bir uygulamada, " + (ok ? $"yerine Ctrl+Alt+Shift+{key}" : "yedeği de dolu"));
+        return ok ? $"Ctrl+Alt+Shift+{key}" : null;
     }
 
     protected override void WndProc(ref Message m)

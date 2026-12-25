@@ -7,6 +7,7 @@ public sealed class AppSettings
     public bool BlurChats { get; set; } = true;
     public bool BlurMessages { get; set; } = true;
     public int VisibleMessages { get; set; } = 5;
+    public bool CloseOnLeave { get; set; } = true;     // imleç WhatsApp'tan çıkınca son mesajları da kapat
     public int BlurAmount { get; set; } = 10;
     public bool HideNames { get; set; }
     public bool BlurOnUnfocus { get; set; } = true;
