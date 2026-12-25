@@ -3,7 +3,7 @@
 // Seçiciler gerçek WhatsApp Desktop sayfasında ölçüldü; açılıp ölçülemeyen ekranlar (arşiv, kilitli
 // sohbetler, mini oynatıcı) WhatsApp'ın kendi arayüz kodundan okundu.
 (() => {
-    const VERSION = 17;
+    const VERSION = 18;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -58,8 +58,17 @@
     const MEDIA = 'img, video, canvas, [style*="background-image"]';
     const QUOTE = ':is([data-testid="quoted-message"]:not([data-wpg-q-author]), [data-wpg-q-author] [data-wpg-ql])';
     const VIEWER = '[data-testid*="media-viewer"]';
-    const SCREENS = `:is([data-testid^="drawer"], [role="dialog"], ${VIEWER}, [data-testid="media-hub-modal"])`;
+    // "Sohbetler", "Arşivlenmiş" gibi ekran başlıkları: sabit arayüz yazısı, hiç bulanıklaşmaz.
+    const TITLE = '[data-testid="drawer-title-body"]';
+    const SCREENS = `:is([data-testid^="drawer"]:not(${TITLE}), [role="dialog"], ${VIEWER}, [data-testid="media-hub-modal"])`;
     const LEFT = '[data-testid="drawer-left"]';
+    // Sol çekmecede (arşiv, kilitli sohbetler, aramalar…) yalnız listeler kapanır; başlık ve açıklama açık kalır.
+    // Tanınan bir liste yoksa başlık dışındaki bütün yazı ve resimler kapanır.
+    const LIST = ':is([data-testid$="chatlist"], [role="list"], [role="grid"], [role="listbox"])';
+    const ITEM = ':is([data-testid="cell-frame-container"], [role="listitem"], [role="row"])';
+    const LEFT_CONTENT = [`${LIST}:not(${LIST} *)`, `${ITEM}:not(${LIST} *, ${ITEM} *)`];
+    const LEFT_UNKNOWN = `${LEFT}:not(:has(${LIST}, ${ITEM}))`;
+    const LEAF = `:is(span, p, img, canvas, video, input, [contenteditable]):not(${TITLE} *, span *)`;
     // Tüm sayfa: filtre pencere boyundaki <body>'de durmalı. WhatsApp'ın absolute yerleşimi filtreli öğeye
     // göre hesaplanır; gövdenin çocuğunun yüksekliği 0 olduğundan orada sayfa çöker ve pencere kararır,
     // <html>'de ise zemin de bulanıp kenarlar beyazlar (ikisi de gerçek pencerede ölçüldü).
@@ -80,8 +89,10 @@ ${on('hidden')} { --wpg-hide: 0s; --wpg-show: 0s; }
 
 /* Sol sütun: ana liste, üstüne açılan çekmece (arşiv, kilitli sohbetler, aramalar…) ve sohbet dışında
    çalan sesli mesajın mini oynatıcısı. İmleç üstündeyken tamamı açılır. */
-${zone(['chats'], ['#pane-side', '[data-testid="chat-list"]', LEFT, '[data-testid="ptt-ooc-open-chat-btn"]'], 'var(--wpg-blur)')}
+${zone(['chats'], ['#pane-side', '[data-testid="chat-list"]', '[data-testid="ptt-ooc-open-chat-btn"]'], 'var(--wpg-blur)')}
 ${zone(['previews'], ['#pane-side [data-testid="cell-frame-secondary"]', '#pane-side [data-testid="last-msg-status"]'], 'calc(var(--wpg-blur) * .6)')}
+${rule([...LEFT_CONTENT.map(s => `${on('chats')} ${LEFT} ${s}`), `${on('chats')} ${LEFT_UNKNOWN} ${LEAF}`], blur('var(--wpg-blur)'))}
+${rule([...LEFT_CONTENT.map(s => `${on('chats', 'open')} ${LEFT}:hover ${s}`), `${on('chats', 'open')} ${LEFT_UNKNOWN}:hover ${LEAF}`], clear())}
 ${zone(['names'], ['[data-testid="conversation-header-avatar"]', '[data-testid="conversation-info-header"]',
         '#main header span[dir="auto"]', '#main header img'], 'var(--wpg-blur)')}
 
@@ -125,7 +136,7 @@ ${rule([`${on('elsewhere', '!unfocused')} ${VIEWER} :is(${MEDIA}):not([data-wpg-
 /* WhatsApp arkadayken: üstteki bölgelerin hepsi kapalıdır (apply); burada kalan yazılar da kapanır. */
 ${rule([`${on('unfocused')} #main footer [contenteditable]`, `${on('unfocused')} #main header :is(span, img)`,
         `${on('unfocused')} #side :is(input, [contenteditable])`,
-        `${on('unfocused')} ${SCREENS} :is(span[dir], [data-testid="selectable-text"], [contenteditable], h1, h2, ${MEDIA}):not(#main *):not(#pane-side *)`],
+        `${on('unfocused')} ${SCREENS} :is(span[dir], [data-testid="selectable-text"], [contenteditable], h1, h2, ${MEDIA}):not(#main *):not(#pane-side *):not(${LEFT} *, ${TITLE} *)`],
         blur('var(--wpg-blur)'))}
 
 /* Yedek koruma: WhatsApp yapısını değiştirir de liste ya da mesaj satırları tanınmazsa bölge açık

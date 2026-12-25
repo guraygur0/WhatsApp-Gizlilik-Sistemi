@@ -43,7 +43,7 @@ ${row(12, { media: `<img id="photo" style="${box}">` })}</div>
 <footer id="foot"><div id="box" contenteditable="true" style="height:30px">.</div></footer></div></div>`;
 const PAGE = `<div id="mount"><div id="app" style="position:absolute;inset:0;overflow:hidden"><div style="display:flex">
 <div style="width:300px;position:relative"><div data-testid="drawer-left" id="dl" style="position:absolute;top:0;left:0;width:300px;z-index:300"></div>
-<div id="side"><div id="player" style="height:30px"></div><div id="pane-side" style="height:200px">${cell('liste')}</div></div></div>
+<header data-testid="chatlist-header"><div data-testid="drawer-title-body"><h1 dir="auto" id="baslik">Sohbetler</h1></div></header><div id="side"><div id="player" style="height:30px"></div><div id="pane-side" style="height:200px">${cell('liste')}</div></div></div>
 <div style="flex:1">${MAIN}</div></div></div></div>
 <div id="portal" style="position:absolute;bottom:0">dışarıda açılan pencere</div>`;
 
@@ -215,11 +215,16 @@ scenario('takılı kalan imleç', async p => {
 });
 
 scenario('sol sütun', async p => {
-    const archive = `document.querySelector('#dl').innerHTML = ${JSON.stringify(`<div data-testid="archived-drawer"><div data-testid="archived-chatlist">${cell('ars')}</div></div>`)}`;
+    const archive = `document.querySelector('#dl').innerHTML = ${JSON.stringify(`<div data-testid="archived-drawer"><header><div data-testid="drawer-title-body"><h1><span dir="auto" id="ars-baslik">Arşivlenmiş</span></h1></div></header><p><span dir="auto" id="ars-aciklama">Bu sohbetler arşivlenir</span></p><div data-testid="archived-chatlist">${cell('ars')}</div></div>`)}`;
     await p.fresh();
     await p.ev(`${archive}; document.querySelector('#player').innerHTML = '<button data-testid="ptt-ooc-open-chat-btn"><span id="calan">Kişi</span></button>'; tick()`);
     await p.check('arşivde kişi adı bulanık', `hid('#ars-ad')`);
     await p.check('arşivde önizleme bulanık', `hid('#ars-oniz')`);
+    await p.check('arşiv başlığı ve açıklaması açık', `hid('#ars-baslik') || hid('#ars-aciklama')`, false);
+    await p.set({ unfocused: true });
+    await p.check('WhatsApp arkadayken arşiv sohbeti bulanık', `hid('#ars-ad') && hid('#ars-oniz')`);
+    await p.check('WhatsApp arkadayken başlıklar ve açıklama açık', `hid('#ars-baslik') || hid('#ars-aciklama') || hid('#baslik')`, false);
+    await p.set({ unfocused: false });
     await p.check('mini oynatıcıda kişi adı bulanık', `hid('#calan')`);
     await p.over('#ars-ad');
     await p.check('imleç arşivdeyken ad ve önizleme açık', `hid('#ars-ad') || hid('#ars-oniz')`, false);
@@ -231,7 +236,11 @@ scenario('sol sütun', async p => {
     await p.check('yalnız önizleme modunda arşivde önizleme bulanık', `hid('#ars-oniz')`);
     await p.check('yalnız önizleme modunda listede ad açık', `hid('#liste-ad')`, false);
     await p.check('yalnız önizleme modunda listede önizleme bulanık', `hid('#liste-oniz')`);
-    await p.set({ blurChats: false, previewOnly: false });
+    await p.set({ previewOnly: false });
+    await p.ev(`document.querySelector('#dl').innerHTML = '<div><div data-testid="drawer-title-body"><h1><span id="b2">Başlık</span></h1></div><div><span id="b3">Kişi</span></div></div>'; tick()`);
+    await p.check('listesi tanınmayan çekmecede içerik bulanık, başlık açık', `hid('#b3') && !hid('#b2')`);
+    await p.ev(`${archive}; tick()`);
+    await p.set({ blurChats: false });
     await p.check('liste ayarı kapalıyken arşivde ad açık', `hid('#ars-ad')`, false);
 });
 
