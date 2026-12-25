@@ -3,7 +3,7 @@
 // Seçiciler gerçek WhatsApp Desktop sayfasında ölçüldü; açılıp ölçülemeyen ekranlar (arşiv, kilitli
 // sohbetler, mini oynatıcı) WhatsApp'ın kendi arayüz kodundan okundu.
 (() => {
-    const VERSION = 15;
+    const VERSION = 16;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -14,7 +14,7 @@
         previewOnly: false,     // true: listede yalnız mesaj önizlemeleri (isimler görünür)
         blurMessages: true,     // eski mesajlar
         visibleMessages: 5,
-        closeOnLeave: true,     // true: imleç WhatsApp'tan çıkınca son mesajlar da kapanır
+        closeOnLeave: true,     // true: imleç WhatsApp'tan çıkınca ya da sol sütuna geçince son mesajlar da kapanır
         alwaysBlurMedia: true,  // görünür mesajlardaki fotoğraf/video da bulanık
         blurAmount: 10,
         hideNames: false,       // açık sohbetin başlığı (isim + foto)
@@ -60,7 +60,11 @@
     const VIEWER = '[data-testid*="media-viewer"]';
     const SCREENS = `:is([data-testid^="drawer"], [role="dialog"], ${VIEWER}, [data-testid="media-hub-modal"])`;
     const LEFT = '[data-testid="drawer-left"]';
-    const PAGE = '> body > :not(#wpg-badge)';
+    // Tüm sayfa: filtre pencere boyundaki <body>'de durmalı. WhatsApp'ın absolute yerleşimi filtreli öğeye
+    // göre hesaplanır; gövdenin çocuğunun yüksekliği 0 olduğundan orada sayfa çöker ve pencere kararır,
+    // <html>'de ise zemin de bulanıp kenarlar beyazlar (ikisi de gerçek pencerede ölçüldü).
+    // En üst katmandaki pencereler (dialog, popover) bu filtrenin dışında kalır, ayrıca örtülür.
+    const page = (...when) => `${on(...when)} body, ${on(...when)} :is(:modal, :popover-open):not(#wpg-badge)`;
     const SOFT = 'calc(var(--wpg-blur) * .8)';
 
     const CSS = `
@@ -123,18 +127,17 @@ ${rule([`${on('elsewhere')} ${VIEWER} :is(${MEDIA}):not([data-wpg-small]):not(#m
 ${zone(['fb-side'], ['#side'], 'var(--wpg-blur)')}
 ${rule([`${on('fb-main')} #main [data-wpg-part]`], blur('var(--wpg-blur)'))}
 ${rule([`${on('fb-main', 'open')} #main:hover [data-wpg-part]`], clear())}
-${rule([`${on('fb-page')} ${PAGE}`], blur('var(--wpg-blur)'))}
-${rule([`${on('fb-page', 'open', '!panic', '!unfocused')} ${PAGE}`], clear())}
+${rule([page('fb-page')], blur('var(--wpg-blur)'))}
+${rule([page('fb-page', 'open', '!panic', '!unfocused')], clear())}
 
-/* #app adına değil gövdenin tüm çocuklarına bağlı: WhatsApp kök öğeyi değiştirse de, dışarıya
-   pencere açsa da panik örter. */
-body > :not(#wpg-badge) { transition: filter .15s cubic-bezier(.2, .7, .3, 1); }
-${on('panic')} ${PAGE}, ${on('unfocused')} ${PAGE} { filter: blur(28px) !important; }
+/* Gövdeye bağlı: WhatsApp #app'i değiştirse de, dışarıya pencere açsa da panik örter. */
+body { min-height: 100vh; transition: filter .15s cubic-bezier(.2, .7, .3, 1); }
+${page('panic')}, ${page('unfocused')} { filter: blur(28px) !important; }
 /* Panik anında kapanır: biri yaklaşınca yarım saniye bile görünmesin. Pencere görünmüyorken de geçiş yok:
    Windows arka planda animasyonu durdurur, sayfa yarı açık kalabilirdi. */
-${on('panic')} ${PAGE}, ${on('hidden')} ${PAGE} { transition: none !important; }
+${page('panic')}, ${page('hidden')} { transition: none !important; }
 #wpg-badge {
-    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+    position: fixed; inset: auto auto 14px 50%; margin: 0; border: 0; overflow: visible; transform: translateX(-50%);
     z-index: 2147483647; pointer-events: none;
     font: 600 13px 'Segoe UI', sans-serif; color: #fff;
     background: rgba(0,168,132,.94); padding: 6px 14px; border-radius: 16px;
@@ -174,6 +177,7 @@ ${on('panic')} ${PAGE}, ${on('hidden')} ${PAGE} { transition: none !important; }
     // İmleç WhatsApp penceresinin dışında mı? Bilinmiyorsa (sayfa yeni açıldı) dışarıda say: kapalı başla.
     let away = !document.querySelector(':hover');
     let toldOut = false;        // dışarıda olduğunu yardımcı uygulama mı söyledi
+    let onList = false;         // imleç sohbetin solunda mı (sohbet listesi, arşiv, kenar çubuğu)
     let ctrl = false;
     let typedAt = -Infinity;    // imleç dışarıdayken son yazma anı
     let backTimer = 0, typeTimer = 0, badgeTimer = 0;
@@ -216,9 +220,9 @@ ${on('panic')} ${PAGE}, ${on('hidden')} ${PAGE} { transition: none !important; }
         fallback(main, rows.length, msgs);
     }
 
-    /// Son mesajlar açık mı? İmleç WhatsApp'tan çıkınca kapanır; dışarıdayken yazılıyorsa açık kalır.
+    /// Son mesajlar açık mı? İmleç WhatsApp'tan çıkınca ya da listeye geçince kapanır; o sırada sohbete yazılıyorsa açık kalır.
     function recentOpen() {
-        return !settings.closeOnLeave || !away || performance.now() - typedAt < settings.typingHold;
+        return !settings.closeOnLeave || !(away || onList) || performance.now() - typedAt < settings.typingHold;
     }
 
     // Yapı tanınmıyorsa (WhatsApp güncellemesi) kapat. Geçici durumlarda (sohbet açılırken bir an satır
@@ -312,12 +316,25 @@ ${on('panic')} ${PAGE}, ${on('hidden')} ${PAGE} { transition: none !important; }
         if (away === v) return;
         away = v;
         if (v) typedAt = -Infinity; // çıkınca hemen kapansın, az önce yazılmış olsa da
-        else {
-            flag('back', true);
-            clearTimeout(backTimer);
-            backTimer = setTimeout(() => dead || flag('back', false), 250);
-        }
+        else softOpen();
         apply();
+    }
+    function setOnList(v) {
+        if (onList === v) return;
+        onList = v;
+        if (v) typedAt = -Infinity;
+        else softOpen();
+        apply();
+    }
+    function softOpen() {
+        flag('back', true);
+        clearTimeout(backTimer);
+        backTimer = setTimeout(() => dead || flag('back', false), 250);
+    }
+    // Sağdaki bilgi paneli, emoji penceresi ve menüler sayılmaz: yalnız sohbetin solu.
+    function leftOfChat(e) {
+        const main = document.querySelector('#main');
+        return !!main && !main.contains(e.target) && e.clientX < main.getBoundingClientRect().left;
     }
 
     const listeners = [];
@@ -327,10 +344,10 @@ ${on('panic')} ${PAGE}, ${on('hidden')} ${PAGE} { transition: none !important; }
     // o "dışarıda" dediyse yalnız gerçek bir hareket açar: Chrome, sayfa değişince imleci son bildiği
     // yerde sayıp kendiliğinden mouseover üretir.
     listen(document, 'mouseout', (e) => { if (!e.relatedTarget) setAway(true); });
-    listen(document, 'mouseover', () => { if (away && !toldOut) setAway(false); });
-    listen(document, 'mousemove', () => { toldOut = false; if (away) setAway(false); });
-    listen(document, 'beforeinput', () => {
-        if (!away) return;
+    listen(document, 'mouseover', (e) => { setOnList(leftOfChat(e)); if (away && !toldOut) setAway(false); });
+    listen(document, 'mousemove', (e) => { toldOut = false; if (away) { setOnList(leftOfChat(e)); setAway(false); } });
+    listen(document, 'beforeinput', (e) => {
+        if (!(away || onList) || !e.target.closest || !e.target.closest('#main')) return;
         typedAt = performance.now();
         apply();
         clearTimeout(typeTimer);
@@ -359,12 +376,17 @@ ${on('panic')} ${PAGE}, ${on('hidden')} ${PAGE} { transition: none !important; }
         if (!el) {
             el = document.createElement('div');
             el.id = 'wpg-badge';
+            el.popover = 'manual'; // en üst katman: sayfa filtresi yazıyı bulandırmasın
             document.body.appendChild(el);
         }
         el.textContent = text;
+        if (!el.matches(':popover-open')) el.showPopover();
         el.classList.add('show');
         clearTimeout(badgeTimer);
-        badgeTimer = setTimeout(() => el.classList.remove('show'), 1400);
+        badgeTimer = setTimeout(() => {
+            el.classList.remove('show');
+            badgeTimer = setTimeout(() => el.isConnected && el.hidePopover(), 250);
+        }, 1400);
     }
 
     // ---- Dışarıya açık işlevler ---------------------------------------------------------------
@@ -395,15 +417,16 @@ ${on('panic')} ${PAGE}, ${on('hidden')} ${PAGE} { transition: none !important; }
         if (!document.body) return done(); // sayfa daha kuruluyor
         apply();
         const root = document.documentElement, main = document.querySelector('#main');
-        const blurred = (e) => { for (; e && e !== root; e = e.parentElement) if (getComputedStyle(e).filter.startsWith('blur')) return true; return false; };
+        const blurred = (e) => { for (; e; e = e.parentElement) if (getComputedStyle(e).filter.startsWith('blur')) return true; return false; };
         if (getComputedStyle(root).getPropertyValue('--wpg-v').trim() !== String(VERSION)) p.push('stil yüklenmemiş');
         if (root.hasAttribute('data-wpg-fb-side')) p.push('sohbet listesi tanınmadı, sol sütunun tamamı kapatıldı');
         if (root.hasAttribute('data-wpg-fb-main')) p.push('mesaj satırları tanınmadı, sohbetin tamamı kapatıldı');
         if (root.hasAttribute('data-wpg-fb-page')) p.push('WhatsApp arayüzü tanınmadı, sayfanın tamamı kapatıldı');
         // Panik gerçekten örtüyor mu? Açıkken sayfanın kökünde bulanıklık olmalı.
         if (settings.panic || settings.unfocused) {
-            const top = [...document.body.children].find(e => e.contains(document.querySelector('#pane-side, #main')));
-            if (top && !blurred(top)) p.push('panik katmanı sayfayı örtmüyor');
+            if (!blurred(document.body)) p.push('panik katmanı sayfayı örtmüyor');
+            const app = document.querySelector('#app');
+            if (app && innerHeight > 0 && app.offsetHeight === 0) p.push('sayfa çöktü (pencere karanlık)');
             return done(); // sayfa zaten tümden kapalı
         }
         const list = document.querySelector('#pane-side');

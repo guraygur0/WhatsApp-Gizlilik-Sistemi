@@ -41,20 +41,20 @@ const MAIN = `<div id="main"><div data-testid="conversation-panel-file-drop-surf
 <div id="rows">${Array.from({ length: 12 }, (_, i) => row(i)).join('')}
 ${row(12, { media: `<img id="photo" style="${box}">` })}</div>
 <footer id="foot"><div id="box" contenteditable="true" style="height:30px">.</div></footer></div></div>`;
-const PAGE = `<div id="mount"><div id="app"><div style="display:flex">
+const PAGE = `<div id="mount"><div id="app" style="position:absolute;inset:0;overflow:hidden"><div style="display:flex">
 <div style="width:300px;position:relative"><div data-testid="drawer-left" id="dl" style="position:absolute;top:0;left:0;width:300px;z-index:300"></div>
 <div id="side"><div id="player" style="height:30px"></div><div id="pane-side" style="height:200px">${cell('liste')}</div></div></div>
 <div style="flex:1">${MAIN}</div></div></div></div>
-<div id="portal">dışarıda açılan pencere</div>`;
+<div id="portal" style="position:absolute;bottom:0">dışarıda açılan pencere</div>`;
 
 const server = createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     if (req.url.startsWith('/yavas')) {
         // İçerik çizildi ama sayfa hâlâ yükleniyor (DOMContentLoaded gelmedi).
-        res.write(`<!doctype html><html><head></head><body>${PAGE}`);
+        res.write(`<!doctype html><html><head></head><body style="margin:0">${PAGE}`);
         await new Promise(r => setTimeout(r, 1500));
         res.end('</body></html>');
-    } else res.end(`<!doctype html><html><head></head><body>${PAGE}</body></html>`);
+    } else res.end(`<!doctype html><html><head></head><body style="margin:0">${PAGE}</body></html>`);
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const web = `http://127.0.0.1:${server.address().port}`;
@@ -74,7 +74,7 @@ const connect = async (url) => {
     return (method, params = {}) => new Promise(r => { pend.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
 };
 
-const HELPERS = `window.hid = (s) => { for (let e = document.querySelector(s); e && e !== document.documentElement; e = e.parentElement)
+const HELPERS = `window.hid = (s) => { for (let e = document.querySelector(s); e; e = e.parentElement)
         if (getComputedStyle(e).filter.startsWith('blur')) return true; return false; };
     window.tick = (ms = 330) => new Promise(r => setTimeout(r, ms));
     window.edge = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + 5, r.y + 5]; };`;
@@ -102,9 +102,14 @@ class Page {
         await this.ev(`new Promise(r => document.readyState === 'complete' ? r() : addEventListener('load', r))`);
         await this.ev(`${HELPERS}; ${script}; window.__wpg.update(${JSON.stringify({ ...DEFAULTS, ...settings })}); tick();`);
         if (pointer) {
-            await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: await this.ev('innerHeight - 5') });
+            await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...await this.ev('({ x: innerWidth - 5, y: innerHeight - 5 })') });
             await this.tick();
         }
+    }
+    /// İmleç pencerede, sohbetin ve listenin dışında (sağ alt köşe).
+    async idle() {
+        await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...await this.ev('({ x: innerWidth - 5, y: innerHeight - 5 })') });
+        await this.tick();
     }
     set(s) { return this.ev(`window.__wpg.update(${JSON.stringify(s)}); tick()`); }
     tick(ms) { return this.ev(`tick(${ms ?? ''})`); }
@@ -155,8 +160,17 @@ scenario('imleç dışarıda', async p => {
     await p.check('imleç çıkınca gönderen adı açık kalıyor', `hid('#mc11 [data-testid="author"]')`, false);
     await p.check('imleç dışarıdayken sağlık temiz', `JSON.stringify(window.__wpg.health().problems)`, '[]');
     await p.over('#player');
-    await p.check('imleç listeye dönünce son mesaj açılıyor', `hid('#t11')`, false);
-    await p.check('imleç listeye dönünce eski mesaj kapalı kalıyor', `hid('#t0')`);
+    await p.check('imleç listeye dönünce son mesaj kapalı kalıyor', `hid('#t11')`);
+    await p.idle();
+    await p.check('imleç listeden ayrılınca son mesaj açılıyor', `hid('#t11')`, false);
+    await p.check('imleç listeden ayrılınca eski mesaj kapalı kalıyor', `hid('#t0')`);
+    await p.over('#t11');
+    await p.over('#liste-ad');
+    await p.check('imleç sohbetten listeye geçince bütün mesajlar kapanıyor', `hid('#t11') && hid('#t0')`);
+    await p.check('imleç listedeyken liste açık', `hid('#liste-ad')`, false);
+    await p.ev(`document.querySelector('#box').focus()`);
+    await p.send('Input.insertText', { text: 'a' }); await p.tick();
+    await p.check('imleç listedeyken sohbete yazınca son mesaj açılıyor', `hid('#t11')`, false);
     await p.leave();
     await p.ev(`(() => { const d = document.createElement('div'); d.innerHTML = ${JSON.stringify(row(99))}; document.querySelector('#rows').append(d.firstChild); })()`);
     await p.check('imleç dışarıdayken gelen yeni mesaj kapalı', `hid('#t99')`);
@@ -167,7 +181,7 @@ scenario('imleç dışarıda', async p => {
 scenario('imlecin yeri bilinmiyorken', async p => {
     await p.fresh({}, { pointer: false });
     await p.check('sayfa yeni açıldı: son mesaj da kapalı', `hid('#t11')`);
-    await p.over('#player');
+    await p.idle();
     await p.check('imleç gelince son mesaj açılıyor', `hid('#t11')`, false);
 });
 
@@ -273,7 +287,7 @@ scenario('alıntı', async p => {
     await p.check('alıntıyla sağlık kontrolü temiz', `JSON.stringify(window.__wpg.health().problems)`, '[]');
     await p.over('#t11');
     await p.check('fare sohbetteyken alıntılar açık', `hid('#qtnew') || hid('#qtfoot') || hid('#qtold')`, false);
-    await p.over('#player');
+    await p.idle();
     await p.set({ showAuthors: false });
     await p.check('isimler gizliyken alıntılanan ad da gizli', `hid('#qnew [data-testid="author"]')`);
     await p.set({ blurMessages: false });
@@ -283,6 +297,7 @@ scenario('alıntı', async p => {
 for (const mode of ['panic', 'unfocused']) scenario(mode, async p => {
     await p.fresh({ [mode]: true });
     await p.check('son mesaj gizli', `hid('#t11')`);
+    await p.check('gizlenirken sayfa çökmüyor (kararma)', `document.querySelector('#app').offsetHeight === innerHeight`);
     await p.check('uygulama kökü dışındaki pencere gizli', `hid('#portal')`);
     await p.check('sağlık kontrolü temiz', `JSON.stringify(window.__wpg.health().problems)`, '[]');
     await p.over('#t11');
@@ -294,11 +309,11 @@ for (const mode of ['panic', 'unfocused']) scenario(mode, async p => {
 
 // Geçiş: odak kaybı yumuşak başlar, panik ilk anda tam bulanıktır.
 scenario('geçişler', async p => {
-    const first = (mode) => `(() => { window.__wpg.update({ ${mode}: true }); return parseFloat(getComputedStyle(document.querySelector('#mount')).filter.slice(5)) || 0; })()`;
+    const first = (mode) => `(() => { window.__wpg.update({ ${mode}: true }); return parseFloat(getComputedStyle(document.body).filter.slice(5)) || 0; })()`;
     await p.fresh();
     await p.check('odak kaybı yumuşak geçiyor', `${first('unfocused')} < 28`);
     await p.tick();
-    await p.check('odak kaybı tam bulanıklıkla bitiyor', `getComputedStyle(document.querySelector('#mount')).filter`, 'blur(28px)');
+    await p.check('odak kaybı tam bulanıklıkla bitiyor', `getComputedStyle(document.body).filter`, 'blur(28px)');
     await p.set({ unfocused: false });
     await p.check('panik ilk anda tam bulanık', first('panic'), 28);
     await p.set({ panic: false });
@@ -371,6 +386,7 @@ scenario('yapı değişince: tüm sayfa', async p => {
     await p.over('#x');
     await p.check('imleç üstüne gelince açılıyor', `hid('#x')`, false);
     await p.set({ panic: true });
+    await p.check('panik bildirimi okunuyor', `(window.__wpg.update({}, 'Panik'), document.querySelector('#wpg-badge').matches(':popover-open'))`);
     await p.check('panik yedek korumayı deliyor mu: hayır', `hid('#x')`);
     await p.set({ panic: false });
     await p.leave();

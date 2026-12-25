@@ -33,10 +33,10 @@ Tepsideki simge (saatin yanında):
 | Seviye | Ne yapar |
 |---|---|
 | Hafif | Listede yalnız mesaj önizlemeleri ve eski mesajlar bulanık, son 10 mesaj açık |
-| Normal (varsayılan) | Liste ve eski mesajlar bulanık, imleç WhatsApp'ın içindeyken son 5 mesajın yazısı açık; fotoğraf, GIF ve çıkartmalar her zaman bulanık; WhatsApp arkadayken ya da 5 dk boşta kalınca tümü gizli |
+| Normal (varsayılan) | Liste ve eski mesajlar bulanık, imleç sohbet tarafındayken son 5 mesajın yazısı açık; fotoğraf, GIF ve çıkartmalar her zaman bulanık; WhatsApp arkadayken ya da 5 dk boşta kalınca tümü gizli |
 | Sıkı | Her şey bulanık (medya ve başlık dahil), yalnız Ctrl basılıyken açılır, 1 dk boşta kalınca tümü gizli |
 
-**Okuma:** fare sohbet alanındayken o sohbetin bütün mesajları açılır, yukarı kaydırarak rahatça okursun. Fare çıkınca ya da WhatsApp arkaya geçince yeniden bulanıklaşır. İmleç WhatsApp penceresinden tamamen çıkarsa son mesajlar da kapanır; o sırada yazarsan yazdığın sürece açık kalırlar. Mesajlar anında açılır, kapanırken kısa bekler (titreme olmaz). Gelişmiş ayarlardan kapatılırsa her mesaj yalnız kendi üstüne gelince açılır.
+**Okuma:** fare sohbet alanındayken o sohbetin bütün mesajları açılır, yukarı kaydırarak rahatça okursun. Fare çıkınca ya da WhatsApp arkaya geçince yeniden bulanıklaşır. İmleç WhatsApp penceresinden çıkarsa ya da soldaki sohbet listesine geçerse son mesajlar da kapanır; o sırada yazarsan yazdığın sürece açık kalırlar. Mesajlar anında açılır, kapanırken kısa bekler (titreme olmaz). Gelişmiş ayarlardan kapatılırsa her mesaj yalnız kendi üstüne gelince açılır.
 
 ### Kısayollar (her yerde çalışır)
 
@@ -52,7 +52,7 @@ Bir kısayol başka bir uygulamadaysa yerine `Ctrl+Alt+Shift+` aynı harf kullan
 
 - Sohbet listesini (arşiv, kilitli sohbetler ve sesli mesaj mini oynatıcısı dahil) gizle; ya da listede yalnız mesaj önizlemelerini gizle (isimler görünür)
 - Eski mesajları gizle; görünür son mesaj sayısı (1 / 3 / 5 / 10 / 20)
-- İmleç WhatsApp'tan çıkınca son mesajları da gizle (Normal ve Sıkı'da açık)
+- İmleç WhatsApp'tan çıkınca ya da sohbet listesine geçince son mesajları da gizle (Normal ve Sıkı'da açık)
 - Kendime mesaj sohbetini hiç bulanıklaştırma (varsayılan açık)
 - Medya penceresi (tüm sohbetlerin medyası), yıldızlı mesajlar, sohbet içi arama ve kişi/grup bilgisinde içeriği gizle; yuvarlak profil fotoğrafları ve kendin açtığın tam ekran fotoğraf/video açık kalır
 - Bulanık mesajlarda gönderen adını göster (grup sohbetlerinde kimin yazdığı görünür, ne yazdığı bulanık; Sıkı seviyede kapalı)

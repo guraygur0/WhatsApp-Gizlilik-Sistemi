@@ -520,7 +520,7 @@ public sealed class TrayApp : Form
             Toggle("Eski mesajları gizle" + Hint(_keyMessages), () => _s.BlurMessages, v => _s.BlurMessages = v),
             Choice("Görünür son mesaj sayısı", new[] { ("1", 1), ("3", 3), ("5", 5), ("10", 10), ("20", 20) },
                 () => _s.VisibleMessages, v => _s.VisibleMessages = v),
-            Toggle("İmleç WhatsApp'tan çıkınca son mesajları da gizle", () => _s.CloseOnLeave, v => _s.CloseOnLeave = v),
+            Toggle("İmleç sohbetten çıkınca son mesajları da gizle", () => _s.CloseOnLeave, v => _s.CloseOnLeave = v),
             Toggle("Kendime mesaj sohbetini hiç bulanıklaştırma", () => _s.ExemptSelf, v => _s.ExemptSelf = v),
             Toggle("Medya penceresi, yıldızlılar, arama ve bilgi panelini gizle", () => _s.BlurElsewhere, v => _s.BlurElsewhere = v),
             Toggle("Bulanık mesajlarda gönderen adını göster", () => _s.ShowAuthors, v => _s.ShowAuthors = v),
