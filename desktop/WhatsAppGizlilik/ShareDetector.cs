@@ -39,7 +39,7 @@ public static class ShareDetector
     const int DD_ATTACHED_TO_DESKTOP = 0x1, DD_MONITOR_ACTIVE = 0x1;
     const uint EDD_GET_DEVICE_INTERFACE_NAME = 0x1;
 
-    static readonly string[] Browsers = { "chrome", "msedge", "brave", "opera", "vivaldi", "firefox", "arc", "yandex" };
+    static readonly string[] Browsers = { "chrome", "msedge", "brave", "opera", "vivaldi", "firefox", "arc", "browser" /* Yandex */, "comet", "chromium" };
 
     /// Tek bir pencerenin "ekran paylaşılıyor" göstergesi olup olmadığı. Saf işlev: test edilebilir.
     public static string? Classify(string process, string cls, string title, int height, int exStyle = 0)
@@ -66,7 +66,7 @@ public static class ShareDetector
             return "firefox ekran paylaşımı";
 
         // Zoom: paylaşım sırasında beliren yüzen araç çubuğu / paylaşım çerçevesi.
-        if (p == "zoom" && (c.Contains("share") || c.Contains("floattoolbar") || t.Contains("share toolbar") || t.Contains("paylaşım")))
+        if (p == "zoom" && !t.Contains("video layout") && (c.Contains("share") || c.Contains("floattoolbar") || t.Contains("share toolbar") || t.Contains("paylaşım")))
             return "zoom ekran paylaşımı";
 
         // Microsoft Teams (yeni ve klasik): "Sharing control bar" / "Paylaşım denetim çubuğu".
@@ -88,8 +88,13 @@ public static class ShareDetector
     /// Tanıdık olmayan bir ekran bağlı mı?
     public static bool HasUnknownMonitor(IEnumerable<string> active, IEnumerable<string> known)
     {
-        var k = known.Select(Model).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return active.Any(m => !k.Contains(Model(m)));
+        var mine = known.ToList();
+        var k = mine.GroupBy(Model, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+        // Modelini bildirmeyen ekranlar birbirinden ayırt edilemez: yalnız aynı porttaki aynı ekran tanıdıktır.
+        // Tanıdık modelden fazladan bir tane daha varsa o da yabancıdır.
+        return active.GroupBy(Model, StringComparer.OrdinalIgnoreCase).Any(g => g.Key.Contains("Default_Monitor", StringComparison.OrdinalIgnoreCase)
+            ? g.Any(m => !mine.Contains(m, StringComparer.OrdinalIgnoreCase))
+            : g.Count() > k.GetValueOrDefault(g.Key));
     }
 
     /// Şu an ekran paylaşılıyorsa nedeni, değilse null.
@@ -158,6 +163,8 @@ public static class ShareDetector
             ("firefox", "MozillaDialogClass", "Firefox — Sharing Indicator", 40, true),
             ("zoom", "ZPFloatToolbarClass", "", 60, false),        // başlıksız: sayılmaz
             ("zoom", "ZPFloatToolbarClass", "Zoom", 60, true),
+            ("zoom", "ZPFloatToolbarClass", "Video layouts", 60, false),
+            ("browser", "Chrome_WidgetWin_1", "meet.google.com ekranınızı paylaşıyor.", 52, true), // Yandex
             ("zoom", "ConfMultiTabContentWndClass", "Zoom Meeting", 700, false),
             ("ms-teams", "TeamsWebView", "Sharing control bar | Microsoft Teams", 70, true),
             ("ms-teams", "TeamsWebView", "Sohbet | Microsoft Teams", 800, false),
@@ -174,9 +181,12 @@ public static class ShareDetector
         if (CaptureRecords.SharerName("C:#Users#x#AppData#Local#Discord#app-1.0#Discord.exe") != "Discord") fails.Add("Discord kaydı tanınmadı");
         if (CaptureRecords.SharerName("C:#Windows#System32#svchost.exe") != null) fails.Add("Windows bileşeni paylaşım sayıldı");
         if (!CaptureRecords.IsOpen(5L, 0L) || CaptureRecords.IsOpen(5L, 9L) || CaptureRecords.IsOpen(null, null)) fails.Add("yakalama kaydı yanlış yorumlandı");
-        var mine = new[] { "DISPLAY#CSO161A#5&268cbed4&0&UID4357" };
-        if (HasUnknownMonitor(new[] { "DISPLAY#CSO161A#4&99&0&UID1" }, mine)) fails.Add("aynı ekran başka portta yabancı sayıldı");
+        var mine = new[] { "DISPLAY#ABC1234#5&1a2b3c4d&0&UID100" };
+        if (HasUnknownMonitor(new[] { "DISPLAY#ABC1234#4&99&0&UID1" }, mine)) fails.Add("aynı ekran başka portta yabancı sayıldı");
         if (!HasUnknownMonitor(new[] { mine[0], "DISPLAY#EPS1234#5&1&0&UID2" }, mine)) fails.Add("projektör tanınmadı");
+        if (!HasUnknownMonitor(new[] { mine[0], "DISPLAY#ABC1234#6&7&0&UID9" }, mine)) fails.Add("aynı modelden ikinci ekran tanıdık sayıldı");
+        if (!HasUnknownMonitor(new[] { "DISPLAY#Default_Monitor#2" }, new[] { "DISPLAY#Default_Monitor#1" })) fails.Add("modelsiz ekran tanıdık sayıldı");
+        if (CaptureRecords.PackagedSharer("MSTeams_8wekyb3d8bbwe") != "ms-teams" || CaptureRecords.PackagedSharer("Microsoft.ScreenSketch_8wekyb3d8bbwe") != null) fails.Add("mağaza uygulaması yanlış tanındı");
         fails.AddRange(cases.Select(x => (x.p, x.c, x.t, x.h, ex: 0, x.want)).Concat(exCases)
                     .Where(x => (Classify(x.p, x.c, x.t, x.h, x.ex) != null) != x.want)
                     .Select(x => $"{x.p}/{x.c}/\"{x.t}\" beklenen={x.want}"));

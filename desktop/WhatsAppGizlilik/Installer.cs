@@ -38,9 +38,17 @@ static class Installer
     public static void Install()
     {
         Directory.CreateDirectory(Dir);
-        File.Copy(Environment.ProcessPath!, Exe, overwrite: true);
+        bool update = IsInstalled;
+        // Önce yan dosyaya: kopyalama yarıda kesilirse kurulu sürüm bozulmasın.
+        var next = Exe + ".new";
+        File.Copy(Environment.ProcessPath!, next, overwrite: true);
+        for (int i = 0; ; i++)
+        {
+            try { File.Move(next, Exe, overwrite: true); break; }
+            catch (Exception ex) when (i < 20 && ex is (IOException or UnauthorizedAccessException)) { Thread.Sleep(250); } // eski kopya kapanıyor
+        }
         CreateShortcut();
-        WhatsAppHost.StartWithWindows = true;
+        if (!update) WhatsAppHost.StartWithWindows = true; // güncelleme, kapatılmış otomatik başlatmayı açmasın
     }
 
     static void CreateShortcut()
@@ -61,16 +69,17 @@ static class Installer
         catch { /* kısayol olmasa da uygulama çalışır */ }
     }
 
-    /// Otomatik başlatmayı ve kısayolu kaldırır, kurulum klasörünü süreç kapandıktan sonra siler.
+    /// Otomatik başlatmayı ve kısayolu kaldırır, kurulum ve ayar klasörünü süreç kapandıktan sonra siler.
     public static void Uninstall()
     {
         WhatsAppHost.StartWithWindows = false;
         try { File.Delete(Shortcut); } catch { }
         try
         {
-            Process.Start(new ProcessStartInfo("cmd.exe",
-                $"/c timeout /t 3 /nobreak >nul & rmdir /s /q \"{Dir}\"")
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                $"/c timeout /t 3 /nobreak >nul & rmdir /s /q \"{Dir}\" & rmdir /s /q \"{AppSettings.Dir}\"")
             {
+                WorkingDirectory = Environment.SystemDirectory, // içinde durulan klasör silinemez
                 CreateNoWindow = true,
                 UseShellExecute = false,
                 WindowStyle = ProcessWindowStyle.Hidden,

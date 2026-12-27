@@ -16,8 +16,12 @@ public static class CaptureRecords
     static readonly string[] Sharers =
     {
         "discord", "discordptb", "discordcanary", "obs64", "obs32", "slack", "zoom", "ms-teams", "teams",
-        "webex", "ciscocollabhost", "telegram", "signal", "skype", "anydesk", "teamviewer", "streamlabs obs",
+        "webex", "webexhost", "ciscocollabhost", "washost", "atmgr", "cpthost", "telegram", "signal", "skype", "anydesk", "teamviewer",
+        "streamlabs obs", "streamlabs desktop",
     };
+
+    // Microsoft Store sürümleri aile adıyla kaydedilir: ad başı → süreç.
+    static readonly (string Family, string Process)[] Packaged = { ("MSTeams_", "ms-teams"), ("91750D7E.Slack_", "slack") };
 
     /// Paketli uygulama (aile adıyla) bu yeteneği şu an kullanıyor mu?
     public static bool InUse(string capability, string package)
@@ -39,8 +43,38 @@ public static class CaptureRecords
                 var start = k?.GetValue("LastUsedTimeStart");
                 if (IsOpen(start, k?.GetValue("LastUsedTimeStop")) && RunningSince(proc, (long)start!)) return proc;
             }
+            using var root = Registry.CurrentUser.OpenSubKey(Root + cap);
+            foreach (var name in root?.GetSubKeyNames() ?? [])
+            {
+                if (PackagedSharer(name) is not { } proc) continue;
+                using var k = root!.OpenSubKey(name);
+                var start = k?.GetValue("LastUsedTimeStart");
+                if (IsOpen(start, k?.GetValue("LastUsedTimeStop")) && RunningSince(proc, (long)start!)) return proc;
+            }
         }
         return null;
+    }
+
+    public static string? PackagedSharer(string family) =>
+        Packaged.FirstOrDefault(p => family.StartsWith(p.Family, StringComparison.OrdinalIgnoreCase)).Process;
+
+    /// Bu süreç şu an mikrofonda mı? Zoom/Teams'te paylaşım çubuğu gizlenince toplantının sürdüğü buradan anlaşılır.
+    public static bool InCall(string process)
+    {
+        const string mic = Root + "microphone";
+        foreach (var path in new[] { mic + @"\NonPackaged", mic })
+        {
+            using var list = Registry.CurrentUser.OpenSubKey(path);
+            foreach (var name in list?.GetSubKeyNames() ?? [])
+            {
+                bool same = string.Equals(PackagedSharer(name) ?? SharerName(name), process, StringComparison.OrdinalIgnoreCase);
+                if (!same) continue;
+                using var k = list!.OpenSubKey(name);
+                var start = k?.GetValue("LastUsedTimeStart");
+                if (IsOpen(start, k?.GetValue("LastUsedTimeStop")) && RunningSince(process, (long)start!)) return true;
+            }
+        }
+        return false;
     }
 
     /// "C:#Users#…#Discord.exe" → "Discord" (tanınan bir paylaşım uygulamasıysa).

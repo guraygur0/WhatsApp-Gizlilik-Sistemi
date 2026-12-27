@@ -20,7 +20,7 @@ HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments
 
 Bu ayar **yalnız WhatsApp'ı** etkiler. Tepsi uygulaması bu yerel porttan (Chrome DevTools Protocol) WhatsApp sayfasına bağlanır, `web/privacy.js` dosyasını içine yerleştirir ve ayarları canlı olarak gönderir. WhatsApp sayfası yenilendiğinde ya da uygulama yeniden açıldığında kendiliğinden tekrar bağlanır. WhatsApp'ın dosyalarına dokunulmaz, uygulama güncellense de çalışmaya devam eder.
 
-> **Güvenlik notu:** Port yalnız `127.0.0.1`'den erişilebilir, ama WhatsApp açıkken bu bilgisayarda çalışan **herhangi bir program** bu porta bağlanıp WhatsApp oturumunu okuyabilir. Bilgisayarına güvenmediğin bir yazılım varsa kullanma. Kurulum tepsi menüsündeki **Gelişmiş ayarlar → Kaldır…** ile tamamen geri alınır.
+> **Güvenlik notu:** Port yalnız `127.0.0.1`'den erişilebilir, ama WhatsApp açıkken bu bilgisayarda çalışan **herhangi bir program** (aynı anda oturumu açık başka bir Windows kullanıcısı dahil) bu porta bağlanıp WhatsApp oturumunu okuyabilir. Bilgisayarına güvenmediğin bir yazılım varsa kullanma. Kurulum tepsi menüsündeki **Gelişmiş ayarlar → Kaldır…** ile tamamen geri alınır.
 
 ## Kullanım
 
@@ -34,7 +34,7 @@ Tepsideki simge (saatin yanında):
 |---|---|
 | Hafif | Listede yalnız mesaj önizlemeleri ve eski mesajlar bulanık, son 10 mesaj açık |
 | Normal (varsayılan) | Liste ve eski mesajlar bulanık, imleç sohbet tarafındayken son 5 mesajın yazısı açık; fotoğraf, GIF ve çıkartmalar her zaman bulanık; WhatsApp arkadayken bütün yazı, isim ve fotoğraflar bulanık; 5 dk boşta kalınca tümü gizli |
-| Sıkı | Her şey bulanık (medya ve başlık dahil), yalnız Ctrl basılıyken açılır, 1 dk boşta kalınca tümü gizli |
+| Sıkı | Son mesajın yazısı dışında her şey bulanık (medya ve başlık dahil), yalnız Ctrl basılıyken açılır, 1 dk boşta kalınca tümü gizli |
 
 **Okuma:** fare sohbet alanındayken o sohbetin bütün mesajları açılır, yukarı kaydırarak rahatça okursun. Fare çıkınca ya da WhatsApp arkaya geçince yeniden bulanıklaşır. İmleç WhatsApp penceresinden çıkarsa ya da soldaki sohbet listesine geçerse son mesajlar da kapanır; o sırada yazarsan yazdığın sürece açık kalırlar. Mesajlar anında açılır, kapanırken kısa bekler (titreme olmaz). Gelişmiş ayarlardan kapatılırsa her mesaj yalnız kendi üstüne gelince açılır.
 
@@ -107,12 +107,14 @@ Bulanıklaştırma katmanını görünmez Chrome'da sahte bir WhatsApp sayfasın
 
 ## Kaldırma
 
-Tepsi menüsü → **Gelişmiş ayarlar → Kaldır…** WhatsApp bağlantısını, otomatik başlatmayı, kısayolu ve kurulum klasörünü siler, WhatsApp'ı yeniden başlatır.
+Tepsi menüsü → **Gelişmiş ayarlar → Kaldır…** WhatsApp bağlantısını, otomatik başlatmayı, kısayolu, ayarları ve kurulum klasörünü siler, WhatsApp'ı yeniden başlatır.
 
 ## Bilinen sınırlar
 
 - WhatsApp'ın kendi bildirimleri (Windows bildirimi) bu uygulamanın dışında kalıyor. Mesaj önizlemesini kapatmak için WhatsApp'ta: *Siz → Bildirimler → Önizlemeleri göster* kapalı olmalı.
 - WhatsApp simge durumuna küçültülünce görev çubuğundaki küçük önizleme, pencerenin küçültülmeden önceki son görüntüsünü gösterebilir.
+- Bazı tam ekran paylaşımları (örneğin Slack ya da OBS'in varsayılan yakalama yöntemi) Windows'ta iz bırakmayabilir ve algılanmaz. Önemli bir sunumdan önce `Ctrl+Alt+H` ile kendin gizle. OBS'te yakalama yöntemi olarak "Windows 10 (1903 ve üstü)" seçilirse algılanır.
+- Kişi/grup bilgisi panelindeki ad ve telefon, WhatsApp öndeyken yalnız "Sohbet başlığını gizle" açıksa bulanıktır.
 - Chrome eklentisinde panik kısayolu, boşta kalma ve ekran paylaşımı koruması yoktur; bunlar tepsi uygulamasının işi.
 - WhatsApp arayüz kodunu değiştirirse seçiciler (`#pane-side`, `#main`, `div[role="row"]`) güncellenmeli: `desktop/WhatsAppGizlilik/web/privacy.js`.
 

@@ -24,7 +24,9 @@ static class WhatsAppHost
     public static bool IsSetUp()
     {
         using var k = Registry.CurrentUser.OpenSubKey(PolicyKey);
-        return k?.GetValue(ExeName) is string v && v.Contains($"--remote-debugging-port={Port}");
+        // Port başka bir adrese ya da web sitelerine açılmışsa kurulu sayma: "kur / onar" düzeltsin.
+        return k?.GetValue(ExeName) is string v && v.Contains($"--remote-debugging-port={Port}") &&
+            v.Contains("--remote-debugging-address=127.0.0.1") && !v.Contains("remote-allow-origins");
     }
 
     // HKCU\Software\Policies yalnız yönetici izniyle yazılabilir. reg.exe yönetici onayıyla (UAC)
@@ -45,8 +47,10 @@ static class WhatsAppHost
     {
         try
         {
-            using var p = Process.Start(new ProcessStartInfo("reg.exe", args)
+            // Tam yol: yönetici onayıyla açılan program, çalışılan klasöre konmuş sahte bir reg.exe olmasın.
+            using var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "reg.exe"), args)
             {
+                WorkingDirectory = Environment.SystemDirectory,
                 UseShellExecute = true,
                 Verb = "runas",
                 WindowStyle = ProcessWindowStyle.Hidden,
@@ -69,7 +73,7 @@ static class WhatsAppHost
     {
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{Aumid}") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), $"shell:AppsFolder\\{Aumid}") { UseShellExecute = true });
         }
         catch { }
     }

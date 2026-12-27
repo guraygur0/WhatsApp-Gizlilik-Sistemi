@@ -92,7 +92,8 @@ public sealed class TrayApp : Form
     bool _panic, _unfocused;
     bool _idlePanic; // panik boşta kalındığı için mi açıldı (girdi gelince kendiliğinden kapanır)
     bool _exposePanic; // panik ekran paylaşımı/projektör yüzünden mi açıldı (bitince kendiliğinden kapanır)
-    string? _exposedBy; // şu an ekranı kim gösteriyor (null: kimse)
+    string? _share, _display; // süren ekran paylaşımı / tanınmayan ekran (null: yok)
+    string? _exposedBy => _share ?? _display;
     string? _sharer; // önceki yoklamada ekranı yakalayan uygulama
     bool _idleBusy, _pointerIn;
     int _tick;
@@ -225,19 +226,11 @@ public sealed class TrayApp : Form
     /// Ekran başkalarına gösteriliyor mu (paylaşım / yeni ekran)? Başlayınca panik, bitince kendiliğinden kalkar.
     void CheckExposure()
     {
-        string? reason = null;
+        string? share = null, display = null;
         try
         {
-            if (_s.AutoPanicShare)
-            {
-                reason = ShareDetector.ActiveShare();
-                // Paylaşım çubuğu göstermeyenler (Discord yayını, OBS): Windows'un ekran yakalama kaydı.
-                // Anlık bir yakalama saymasın diye iki yoklama üst üste görülmeli.
-                var sharer = CaptureRecords.ActiveSharer();
-                if (reason == null && sharer != null && sharer == _sharer) reason = sharer + " ekranı yakalıyor";
-                _sharer = sharer;
-            }
-            if (reason == null && _s.AutoPanicDisplay)
+            if (_s.AutoPanicShare) share = FindShare();
+            if (_s.AutoPanicDisplay)
             {
                 var mons = ShareDetector.ActiveMonitors();
                 if (_s.KnownMonitors.Count == 0)
@@ -246,27 +239,21 @@ public sealed class TrayApp : Form
                     if (mons.Count > 0) { _s.KnownMonitors = mons.ToList(); _s.Save(); }
                 }
                 else if (ShareDetector.HasUnknownMonitor(mons, _s.KnownMonitors))
-                    reason = "yeni ekran / projektör";
+                    display = "yeni ekran / projektör";
             }
         }
         catch (Exception ex) { Log.Error("CheckExposure", ex); return; }
 
-        if (reason == _exposedBy) return;
-        var was = _exposedBy;
-        _exposedBy = reason;
-        if (reason != null && was == null)
+        if (share == _share && display == _display) return;
+        // Biri sürerken öteki başlarsa (Discord açıkken projektör) yeniden gizle: önceki için elle açılmış olabilir.
+        bool newShare = share != null && share != _share, newDisplay = display != null && _display == null;
+        (_share, _display) = (share, display);
+        if (newShare || newDisplay)
         {
-            Log.Info("GÖSTERİM başladı: " + reason);
-            if (!_s.Paused && !_panic)
-            {
-                SetPanic(true, reason.StartsWith("yeni ekran")
-                    ? "Yeni ekran bağlandı — WhatsApp gizlendi (açmak için: " + PanicHint + ")"
-                    : "Ekran paylaşılıyor — WhatsApp gizlendi (açmak için: " + PanicHint + ")");
-                _exposePanic = true;
-            }
-            else if (_idlePanic) { _idlePanic = false; _exposePanic = true; }
+            Log.Info("GÖSTERİM başladı: " + (newShare ? share : display));
+            HideForExposure(newShare);
         }
-        else if (reason == null)
+        else if (_exposedBy == null)
         {
             Log.Info("GÖSTERİM bitti");
             if (_exposePanic) SetPanic(false, "Paylaşım bitti — WhatsApp açık");
@@ -274,13 +261,49 @@ public sealed class TrayApp : Form
         ShowState(_bridge.Current);
     }
 
+    void HideForExposure(bool share)
+    {
+        if (_s.Paused) return;
+        if (!_panic)
+        {
+            SetPanic(true, (share ? "Ekran paylaşılıyor" : "Yeni ekran bağlandı") + " — WhatsApp gizlendi (açmak için: " + PanicHint + ")");
+            _exposePanic = true;
+        }
+        else if (_idlePanic) { _idlePanic = false; _exposePanic = true; }
+    }
+
+    string? FindShare()
+    {
+        var bar = ShareDetector.ActiveShare();
+        // Paylaşım çubuğu göstermeyenler (Discord yayını, OBS): Windows'un ekran yakalama kaydı.
+        // Anlık bir yakalama saymasın diye iki yoklama üst üste görülmeli.
+        var sharer = CaptureRecords.ActiveSharer();
+        bool again = sharer != null && sharer == _sharer;
+        _sharer = sharer;
+        if (bar != null) return bar;
+        // Zoom ve Teams'te çubuk gizlenebilir, paylaşım sürer: toplantı bitene dek paylaşılıyor say.
+        foreach (var (name, proc) in new[] { ("zoom ", "zoom"), ("teams ", "ms-teams"), ("teams ", "teams") })
+            if (_share?.StartsWith(name) == true && CaptureRecords.InCall(proc)) return _share;
+        return again ? sharer + " ekranı yakalıyor" : null;
+    }
+
     /// Sessiz bozulma kontrolü: WhatsApp arayüzü değiştiyse ve koruma çalışmıyorsa uyar.
     async Task CheckHealthAsync()
     {
+        // WhatsApp açık ama ona hiç bağlanılamıyorsa sohbetler korumasızdır: sessiz kalma.
+        bool lost = _bridge.Current == CdpBridge.State.Waiting && !_bridge.HasSession && WhatsAppHost.IsRunning();
+        _lost = lost ? _lost + 1 : 0;
+        if (_lost >= 2 && !_s.Paused) { SetProblem("WhatsApp'a bağlanılamıyor, sohbetler korunmuyor. WhatsApp'ı yeniden başlat"); return; }
         if (_bridge.Current != CdpBridge.State.Connected || _s.Paused) { _suspect = false; SetProblem(null); return; }
         var h = await _bridge.QueryAsync("window.__wpg && window.__wpg.health ? window.__wpg.health() : 'yok'");
         // Yanıt yok: Windows arka plandaki sayfayı askıya almış. Komut yığmak yerine sonraki turda bak.
         if (h == null) return;
+        if (h is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var t) && t == CdpBridge.Failed)
+        {
+            if (_suspect) SetProblem("koruma katmanı hata veriyor");
+            _suspect = true;
+            return;
+        }
         if (h is not System.Text.Json.Nodes.JsonObject)
         {
             await _bridge.ReinjectAsync(); // script sayfada yok: yeniden bas
@@ -294,6 +317,7 @@ public sealed class TrayApp : Form
         else if (again) SetProblem(string.Join("; ", problems));
     }
     bool _suspect;
+    int _lost;
 
     void SetProblem(string? p)
     {
@@ -349,7 +373,7 @@ public sealed class TrayApp : Form
         {
             if (WhatsAppHost.IsUsingMicrophone()) return;
             var playing = await _bridge.QueryAsync("!!(window.__wpg && window.__wpg.playing && window.__wpg.playing())");
-            if (playing?.GetValue<bool>() == true) return;
+            if (playing is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<bool>(out var yes) && yes) return;
             // Yanıt beklenirken durum değişmiş olabilir.
             if (_panic || _s.Paused || _s.IdleMinutes == 0 || IdleTime() < TimeSpan.FromMinutes(_s.IdleMinutes)) return;
             SetPanic(true, "Boşta kalındı — fareyi oynatınca açılır");
@@ -429,13 +453,13 @@ public sealed class TrayApp : Form
         };
         if (connected && _exposedBy != null && _panic)
             text = "🔒 Ekran gösteriliyor (" + _exposedBy + ") — WhatsApp gizli";
-        else if (connected && !_s.Paused && _problem != null)
+        else if (!_s.Paused && _problem != null)
         {
             text = "⚠ Koruma eksik olabilir — " + (_problem.Length > 60 ? _problem[..60] + "…" : _problem);
             tip = "WhatsApp Gizlilik — koruma eksik olabilir";
         }
         _miStatus.Text = text;
-        _tray.Icon = !connected || _s.Paused ? _iconOff : _problem != null ? _iconWarn : _icon;
+        _tray.Icon = _s.Paused ? _iconOff : _problem != null ? _iconWarn : connected ? _icon : _iconOff;
         _tray.Text = tip;
         _miPause.Text = _s.Paused ? "Gizliliği sürdür" : "Gizliliği duraklat";
     }
@@ -446,7 +470,7 @@ public sealed class TrayApp : Form
         _s.Save();
         _bridge.Push(_s.Paused ? "Gizlilik duraklatıldı" : "Gizlilik açık");
         // Duraklatılmışken paylaşım başladıysa atlanmıştı: sürdürünce hemen gizle.
-        if (!_s.Paused && _exposedBy != null && !_panic) { _exposedBy = null; CheckExposure(); }
+        if (_exposedBy != null) HideForExposure(_share != null);
         ShowState(_bridge.Current);
     }
 
@@ -607,10 +631,10 @@ public sealed class TrayApp : Form
                 "WhatsApp Gizlilik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
-        Installer.Uninstall();
         _panic = false; _s.Paused = true; // sayfada bulanıklık bırakma
         try { await _bridge.Push(); } catch { }
         if (WhatsAppHost.IsRunning()) await WhatsAppHost.RestartAsync();
+        Installer.Uninstall(); // en son: silme sayacı bu süreç kapanırken işler
         Close();
     }
 
@@ -638,7 +662,8 @@ public sealed class TrayApp : Form
         {
             switch ((int)m.WParam)
             {
-                case HK_PANIC: SetPanic(!_panic); break;
+                // Boşta paniği sürerken basılan tuş "gizle" demektir: açma, elle panikte kal.
+                case HK_PANIC: SetPanic(_idlePanic || !_panic); break;
                 case HK_CHATS:
                     _s.BlurChats = !_s.BlurChats; Changed();
                     _bridge.Push(_s.BlurChats ? "Sohbet listesi gizli" : "Sohbet listesi açık");
@@ -653,7 +678,8 @@ public sealed class TrayApp : Form
         base.WndProc(ref m);
     }
 
-    protected override void OnFormClosing(FormClosingEventArgs e)
+    // Closing değil Closed: iptal edilen bir Windows kapatmasında uygulama çalışmaya devam eder.
+    protected override void OnFormClosed(FormClosedEventArgs e)
     {
         UnregisterHotKey(Handle, HK_PANIC);
         UnregisterHotKey(Handle, HK_CHATS);
@@ -667,7 +693,7 @@ public sealed class TrayApp : Form
         _panic = false; _unfocused = false;
         try { Task.Run(() => _bridge.Push()).Wait(700); } catch { }
         _tray.Visible = false;
-        base.OnFormClosing(e);
+        base.OnFormClosed(e);
     }
 
     protected override void Dispose(bool disposing)

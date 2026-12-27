@@ -34,23 +34,40 @@ public sealed class AppSettings
 
     public static AppSettings Load()
     {
-        try
+        for (int i = 0; i < 10; i++)
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new();
+            try
+            {
+                return File.Exists(FilePath) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new() : new();
+            }
+            catch (JsonException)
+            {
+                // Bozuk dosya: varsayılanlara dön ama eskisini sakla.
+                try { File.Move(FilePath, FilePath + ".bozuk", overwrite: true); } catch { }
+                Log.Info("AYAR: settings.json bozuktu, varsayılanlara dönüldü");
+                return new();
+            }
+            catch { Thread.Sleep(200); } // yedekleme/virüs tarayıcı kısa süre kilitlemiş olabilir
         }
-        catch { /* bozuk dosya: varsayılanlara dön */ }
-        return new();
+        Log.Info("AYAR: settings.json okunamadı");
+        return new() { ReadOnly = true }; // sağlam dosyanın üstüne varsayılanları yazma
     }
+
+    bool ReadOnly { get; init; }
 
     public void Save()
     {
+        if (ReadOnly) return;
         try
         {
             Directory.CreateDirectory(Dir);
             // Önce yan dosyaya: yazarken elektrik giderse ayarlar bozulmasın.
             var tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            using (var f = File.Create(tmp))
+            {
+                JsonSerializer.Serialize(f, this, Json);
+                f.Flush(flushToDisk: true);
+            }
             File.Move(tmp, FilePath, overwrite: true);
         }
         catch { /* kaydedilemezse oturum boyunca bellekte kalır */ }

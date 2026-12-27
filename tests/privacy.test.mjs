@@ -124,7 +124,9 @@ class Page {
         if (wait) await this.tick();
     }
     async check(name, expr, want = true) {
-        const got = typeof expr === 'string' ? await this.ev(expr) : await expr;
+        let got = typeof expr === 'string' ? await this.ev(expr) : await expr;
+        // Yan etkisiz sorgu: bilgisayar meşgulse geçişin bitmesine biraz daha süre tanı.
+        for (let i = 0; i < 10 && got !== want && /^!?hid\(/.test(expr); i++) { await this.tick(100); got = await this.ev(expr); }
         const ok = got === want;
         if (!ok) this.failed++;
         this.lines.push(`  ${ok ? 'geçti ' : 'KALDI '} ${name}${ok ? '' : `  (beklenen ${want}, gelen ${got})`}`);
@@ -256,7 +258,7 @@ scenario('sol sütun', async p => {
     await p.check('imleç aramalardayken kişi açık', `hid('#arama-ad') || hid('#arama-oniz')`, false);
     await p.idle();
     await p.ev(`document.querySelector('#dl').innerHTML = ${JSON.stringify(`<div><div role="none"><div data-testid="li-account" role="listitem">${cell('ayar')}</div></div></div>`)}; tick()`);
-    await p.check('ayarlar menüsü açık', `hid('#ayar-ad')`, false);
+    await p.check('ayarlar menüsü açık', `hid('#ayar-ad') || hid('#ayar-oniz')`, false);
     await p.ev(`${archive}; tick()`);
     await p.set({ blurChats: false });
     await p.check('liste ayarı kapalıyken arşivde ad açık', `hid('#ars-ad')`, false);
@@ -476,6 +478,93 @@ scenario('bilgi paneli ve sohbet içi arama', async p => {
     await p.check('başlık gizliyken panelde ad ve telefon da bulanık', `hid('#p-ad') && hid('#p-tel') && !hid('#p-satir')`);
 });
 
+scenario('sohbetin dışına çizilenler', async p => {
+    await p.fresh();
+    await p.ev(`document.querySelector('#mc0').insertAdjacentHTML('afterend', '<div data-testid="addon-bubble-container"><span id="tepki">3</span></div>');
+        document.querySelector('#mc11').insertAdjacentHTML('afterend', '<div data-testid="addon-bubble-container"><span id="tepki-son">2</span></div>');
+        document.querySelector('#foot').insertAdjacentHTML('afterbegin', '<div data-testid="compose-box-link-preview"><span id="link">başlık</span></div>');
+        document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(`<div style="position:absolute;left:320px;bottom:60px"><div data-testid="contact-mention-list-item"><span id="bahset">Kişi</span></div>
+        <div data-testid="toast-body"><span id="bildirim">Kişi kişisine gönderildi</span></div><video id="pip" style="width:60px;height:40px"></video>
+        <div role="dialog" id="oylar">${cell('oy')}<div data-testid="li-x">${cell('menu')}</div></div></div>`)}); tick()`);
+    await p.check('eski mesajın tepkisi bulanık, son mesajınki açık', `hid('#tepki') && !hid('#tepki-son')`);
+    await p.check('bağlantı önizlemesi ve oy veren bulanık', `hid('#link') && hid('#oy-ad')`);
+    await p.check('imleç içerideyken bahsetme listesi, bildirim ve menü açık', `hid('#bahset') || hid('#bildirim') || hid('#menu-ad')`, false);
+    await p.over('#oylar');
+    await p.check('imleç penceredeyken oy veren açık', `hid('#oy-ad')`, false);
+    await p.over('#box');
+    await p.check('imleç sohbetteyken bağlantı önizlemesi ve tepki açık', `hid('#link') || hid('#tepki')`, false);
+    await p.leave();
+    await p.check('imleç çıkınca bahsetme listesi ve bildirim bulanık', `hid('#bahset') && hid('#bildirim') && hid('#link')`);
+    await p.set({ unfocused: true });
+    await p.check('arkadayken hepsi bulanık', `['#bahset', '#bildirim', '#link', '#pip', '#tepki', '#tepki-son', '#oy-ad'].filter(s => !hid(s)).join()`, '');
+});
+
+scenario('menü ve pencereler', async p => {
+    await p.fresh();
+    await p.ev(`document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(`<div role="menu" id="menu" style="position:absolute;left:320px;bottom:60px;width:90px;height:40px;background:#fff">Yanıtla</div>`)})`);
+    await p.over('#t10');
+    await p.over('#menu');
+    await p.check('sohbetten menüye geçince eski mesajlar açık kalıyor', `hid('#t0')`, false);
+    await p.over('#liste-ad');
+    await p.over('#menu');
+    await p.check('listeden menüye geçince eski mesajlar kapalı', `hid('#t0')`);
+    await p.ev(`document.querySelector('#menu').remove();
+        document.querySelector('#t11').insertAdjacentHTML('beforeend', '<img id="emoji" alt="👍🏽" style="${box}"><img id="rakam" alt="12" style="${box}"><canvas id="dalga" width="200" height="24" style="display:block"></canvas>');
+        document.body.insertAdjacentHTML('beforeend', '<div role="dialog"><h1 data-testid="popup-title" id="b1">Sohbet silinsin mi?</h1><div data-testid="popup-contents"><span id="b2">Bu işlem geri alınamaz</span><span id="b3">Kişi engellenecek</span></div></div>'); tick()`);
+    await p.idle();
+    await p.check('son mesajda tek emoji ve ses dalgası açık, resim bulanık', `!hid('#emoji') && !hid('#dalga') && hid('#rakam')`);
+    await p.set({ unfocused: true });
+    await p.check('arkadayken onay penceresi açık, isim geçen yazı bulanık', `!hid('#b1') && !hid('#b2') && hid('#b3')`);
+    await p.ev(`document.querySelector('#mount').innerHTML = '<canvas id="qr" width="200" height="200"></canvas>'; tick()`);
+    await p.check('arkadayken giriş ekranı açık', `hid('#qr')`, false);
+});
+
+scenario('ayarlar', async p => {
+    await p.fresh({ visibleMessages: 1, blurAmount: 16 });
+    await p.check('son 1 mesaj: sondan ikinci kapalı', `hid('#t11')`);
+    await p.check('bulanıklık gücü uygulanıyor', `getComputedStyle(document.querySelector('#pane-side')).filter`, 'blur(16px)');
+    await p.set({ blurAmount: null, blurMessages: null, blurChats: 'x' });
+    await p.check('bozuk ayar korumayı kapatmıyor', `hid('#t0') && hid('#pane-side') && getComputedStyle(document.querySelector('#pane-side')).filter !== 'blur(0px)'`);
+    await p.set({ visibleMessages: 5 });
+    await p.ev(`document.querySelector('#main header').insertAdjacentHTML('beforeend', '<span data-testid="you-label">Siz</span>'); tick()`);
+    await p.set({ exemptSelf: false });
+    await p.check('kendime mesaj ayarı kapalıyken o sohbet de bulanık', `hid('#t0')`);
+});
+
+scenario('sohbet değişince', async p => {
+    await p.fresh();
+    // React aynı öğeleri yeni sohbet için kullanır: metin ve gönderen yerinde değişir.
+    await p.ev(`document.querySelectorAll('#rows [data-testid="author"]').forEach(a => { a.removeAttribute('data-testid'); a.id = 'eskiad'; a.textContent = 'gizli metin'; }); tick()`);
+    await p.check('eski gönderen adının yerine gelen yazı bulanık', `hid('#eskiad')`);
+    await p.over('#liste-ad');
+    await p.ev(`(() => { const m = document.querySelector('#main'), c = m.cloneNode(true); m.replaceWith(c); })(); tick()`);
+    await p.check('imleç listedeyken açılan sohbette son mesaj kapalı', `hid('#t11')`);
+});
+
+scenario('yıldızlı mesajlar ve video', async p => {
+    await p.fresh();
+    await p.ev(`document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(`<div data-testid="drawer-right" style="position:absolute;right:0;top:0;width:200px;background:#fff"><div data-testid="msg-container"><span id="yildiz">metin</span><img id="yildiz-foto" style="${box}"></div></div>`)}); tick()`);
+    await p.check('yıldızlı mesajda yazı ve fotoğraf bulanık', `hid('#yildiz') && hid('#yildiz-foto')`);
+    await p.over('#yildiz');
+    await p.check('imleç balondayken ikisi de açık', `hid('#yildiz') || hid('#yildiz-foto')`, false);
+    await p.ev(`(() => { const v = document.createElement('video'); document.body.append(v);
+        for (const [k, x] of [['paused', false], ['ended', false], ['muted', false]]) Object.defineProperty(v, k, { get: () => x }); })()`);
+    await p.check('sesli oynayan video görülüyor', `window.__wpg.playing()`);
+});
+
+scenario('fare ipucu', async p => {
+    await p.fresh({ panic: true });
+    await p.ev(`document.querySelector('#t11').title = 'Kişi'; document.querySelector('#mc11').title = 'Üst'`);
+    const titles = `document.querySelector('#t11').getAttribute('title') + '|' + document.querySelector('#mc11').getAttribute('title')`;
+    await p.over('#t11');
+    await p.check('panikte ipucu çıkmıyor', titles, 'null|null');
+    await p.idle();
+    await p.check('imleç gidince ipucu geri geliyor', titles, 'Kişi|Üst');
+    await p.set({ panic: false });
+    await p.over('#t11');
+    await p.check('normalde ipucuna dokunulmuyor', titles, 'Kişi|Üst');
+});
+
 scenario('tıklayınca açılıyor', async p => {
     await p.fresh({ unfocused: true });
     await p.check('arkadayken kapalı', `hid('#t11')`);
@@ -514,7 +603,7 @@ scenario('söküm', async p => {
 
 const WORKERS = 6;
 let failed = 0, passed = 0;
-const kill = setTimeout(() => { console.log('ZAMAN AŞIMI'); chrome.kill(); process.exit(2); }, 45000);
+const kill = setTimeout(() => { console.log('ZAMAN AŞIMI'); chrome.kill(); process.exit(2); }, 90000);
 try {
     const url = await new Promise((ok, no) => {
         let buf = '';

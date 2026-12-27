@@ -108,6 +108,8 @@ static class Program
         }
         catch (Exception ex)
         {
+            // Kapattığımız eski sürüm yeniden çalışsın: korumasız kalma.
+            if (update) try { Process.Start(new ProcessStartInfo(Installer.Exe) { UseShellExecute = true }); } catch { }
             MessageBox.Show("Kurulum yapılamadı: " + ex.Message, "WhatsApp Gizlilik", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return true;
         }

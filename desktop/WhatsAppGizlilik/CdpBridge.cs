@@ -25,6 +25,9 @@ sealed class CdpBridge : IDisposable
     int _id;
     readonly ConcurrentDictionary<int, TaskCompletionSource<JsonNode?>> _pending = new();
 
+    /// Sayfaya bağlantı var mı (sayfa uykudaysa yanıt gecikebilir)?
+    public bool HasSession => _ws != null;
+
     public State Current { get; private set; } = State.Waiting;
     public event Action<State>? StateChanged;
 
@@ -82,7 +85,9 @@ sealed class CdpBridge : IDisposable
                 // Görüşme penceresi de aynı adreste açılır (/call/…): sohbetler onda değil.
                 if (url.StartsWith("https://web.whatsapp.com/", StringComparison.OrdinalIgnoreCase) &&
                     !url.StartsWith("https://web.whatsapp.com/call/", StringComparison.OrdinalIgnoreCase))
-                    return t["webSocketDebuggerUrl"]?.GetValue<string>();
+                    // Yanıtı veren kim olursa olsun yalnız bu bilgisayardaki bu porta bağlan.
+                    return Uri.TryCreate(t["webSocketDebuggerUrl"]?.GetValue<string>(), UriKind.Absolute, out var ws) &&
+                        ws is { Scheme: "ws", Host: "127.0.0.1" or "localhost", Port: WhatsAppHost.Port } ? ws.ToString() : null;
             }
         }
         catch { }
@@ -100,9 +105,19 @@ sealed class CdpBridge : IDisposable
             await SendAsync("Runtime.enable", (JsonObject?)null, ct);
             // Sayfa yenilenince script, WhatsApp'ın kendi kodundan önce çalışsın (ilk kare bile bulanık).
             await SendAsync("Page.enable", (JsonObject?)null, ct);
-            await SendAsync("Page.addScriptToEvaluateOnNewDocument", new JsonObject { ["source"] = InjectSource() }, ct);
-            await InjectAsync(ct);
-            Set(State.Connected);
+            await SendAsync("Page.addScriptToEvaluateOnNewDocument", new JsonObject
+            {
+                // Bu kopya yenilenen sayfada eski ayarlarla koşar: güncel ayarlar gelene dek her şey kapalı başlasın.
+                ["source"] = InjectSource() + "\nwindow.__wpg && window.__wpg.update({ unfocused: true });",
+            }, ct);
+            // "Bağlı" ancak katman sayfada gerçekten çalışınca: yanıt okuma döngüsünde gelir.
+            var ready = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _ = ready.Task.ContinueWith(t => { if (t.Result is JsonValue && _ws == ws) Set(State.Connected); }, TaskScheduler.Default);
+            await SendAsync("Runtime.evaluate", () => new JsonObject
+            {
+                ["expression"] = InjectSource() + "\nwindow.__wpg && window.__wpg.version;",
+                ["returnByValue"] = true,
+            }, ct, ready);
 
             var buf = new byte[64 * 1024];
             using var acc = new MemoryStream(); // çok baytlı karakterler parça sınırında bölünmesin
@@ -147,16 +162,22 @@ sealed class CdpBridge : IDisposable
     /// Script'i yeniden bas (sayfada kaybolduysa).
     public Task ReinjectAsync() => _ws == null ? Task.CompletedTask : InjectAsync(_cts.Token);
 
+    readonly ConcurrentDictionary<string, Task> _asked = new();
+    /// Sayfadaki kod hata verdiğinde dönen yanıt.
+    public const string Failed = "hata";
+
     /// Sayfada bir ifadeyi çalıştırıp sonucunu döndürür (bağlı değilse ya da 3 sn'de yanıt yoksa null).
     public async Task<JsonNode?> QueryAsync(string expression)
     {
         if (_ws == null) return null;
+        // Uyuyan sayfada önceki soru hâlâ yanıtsızsa yenisini ekleme: uyanınca binlercesi birden koşmasın.
+        if (_asked.TryGetValue(expression, out var open) && !open.IsCompleted) return null;
         var tcs = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
         int id = await SendAsync("Runtime.evaluate",
             new JsonObject { ["expression"] = expression, ["returnByValue"] = true }, _cts.Token, tcs);
         if (id == 0) return null;
+        _asked[expression] = tcs.Task;
         var done = await Task.WhenAny(tcs.Task, Task.Delay(3000));
-        _pending.TryRemove(id, out _);
         return done == tcs.Task ? tcs.Task.Result : null;
     }
 
@@ -167,7 +188,8 @@ sealed class CdpBridge : IDisposable
             var n = JsonNode.Parse(msg);
             int id = n?["id"]?.GetValue<int>() ?? 0;
             if (_pending.TryRemove(id, out var tcs))
-                tcs.TrySetResult(n?["result"]?["result"]?["value"]?.DeepClone());
+                tcs.TrySetResult(n?["result"]?["exceptionDetails"] != null ? JsonValue.Create(Failed)
+                    : n?["result"]?["result"]?["value"]?.DeepClone());
         }
         catch { }
     }

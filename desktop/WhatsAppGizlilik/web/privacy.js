@@ -3,7 +3,7 @@
 // Seçiciler gerçek WhatsApp Desktop sayfasında ölçüldü; açılıp ölçülemeyen ekranlar (arşiv, kilitli
 // sohbetler, mini oynatıcı) WhatsApp'ın kendi arayüz kodundan okundu.
 (() => {
-    const VERSION = 23;
+    const VERSION = 25;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -50,7 +50,7 @@
     const chat = (when, host, inner, amount, { dim = false, loose = false } = {}) =>
         rule([`${on(...when)} #main ${loose ? '' : host} ${inner}`], blur(amount, dim))
         + rule([`${on(...when, 'open')} #main ${host}:hover ${inner}`,
-                `${on(...when, 'open', 'read')} #main:hover ${host} ${inner}`], clear(dim));
+                `${on(...when, 'open', 'read', 'chatting')} #main ${host} ${inner}`], clear(dim));
 
     const BUBBLE = '[data-testid="msg-container"]';
     const ROW = '[role="row"]';
@@ -78,8 +78,9 @@
     // Aramalar çekmecesindeki liste de "pane-side" kimliğini taşır: ana liste, çekmecenin dışındaki.
     const PANE = `#pane-side:not([data-testid^="drawer"] *)`; // (sohbet içi aramanınki de öyle)
     const RIGHT = '[data-testid="drawer-right"]';
+    const PEOPLE = `:is([role="dialog"], ${RIGHT}) [data-testid="cell-frame-title"]:not(${MENU} *, #pane-side *)`;
     const FOUND = `${RIGHT} #pane-side :is(${LINE}, ${ITEM}:not(${LINE} *))`;
-    const LEFT_UNKNOWN = `${LEFT}:not(:has(${LIST}, ${ITEM}))`;
+    const LEFT_UNKNOWN = `${LEFT}:not(:has(${LIST}, ${ITEM}, [data-testid="community-settings-drawer"]))`;
     const LEAF = `:is(span, p, img, canvas, video, input, [contenteditable]):not(${TITLE} *, span *)`;
     // Tüm sayfa: filtre pencere boyundaki <body>'de durmalı. WhatsApp'ın absolute yerleşimi filtreli öğeye
     // göre hesaplanır; gövdenin çocuğunun yüksekliği 0 olduğundan orada sayfa çöker ve pencere kararır,
@@ -116,6 +117,12 @@ ${zone(['names'], ['[data-testid="conversation-header-avatar"]', '[data-testid="
 ${chat(['msgs', '!authors'], OLD, '', SOFT, { dim: true })}
 ${chat(['msgs', 'authors'], OLD, `:is(${BUBBLE}:not([data-wpg-has-author]), [data-wpg-bl])`, SOFT, { dim: true })}
 ${chat(['msgs', 'authors'], `${OLD}:not(:has(${BUBBLE}))`, '', SOFT, { dim: true })}
+/* Tepkiler balonun içinde değil yanında durur. */
+${chat(['msgs', 'authors'], OLD, '[data-testid="addon-bubble-container"]', SOFT, { dim: true })}
+/* Yazılan bağlantının yazma alanı üstündeki önizlemesi. */
+${chat(['msgs'], 'footer', '[data-testid="compose-box-link-preview"]', SOFT, { loose: true })}
+/* Sohbetin dışına çizilenler: "@" kişi listesi ve isim geçebilen kısa bildirimler. Yalnız sen bakmıyorken kapanır. */
+${rule(['away', 'unfocused'].map(f => `${on('msgs', f)} :is([data-testid$="mention-list-item"], [data-testid="toast-body"])`), blur('var(--wpg-blur)'))}
 /* İmleç geri dönünce son mesajlar bir anda değil, yumuşak açılsın. */
 ${rule([`${on('back')} #main ${ROW}[data-wpg-keep]`, `${on('back')} #main ${ROW}[data-wpg-keep] :is(${BUBBLE}, [data-wpg-bl])`],
         'transition: filter var(--wpg-show), opacity var(--wpg-show) !important;')}
@@ -135,10 +142,15 @@ ${chat(['media'], ROW, `:is(${MEDIA}, [data-testid^="document-thumb"]):not([data
    kişi/grup bilgisi, durum. Yuvarlak resimler (profil fotoğrafı) açık kalır. */
 ${zone(['elsewhere'], [
         `${SCREENS} ${BUBBLE}:not(#main *)`,
-        `${SCREENS} [data-testid="cell-frame-secondary"]:not(#main *)`,
+        `${SCREENS} [data-testid="cell-frame-secondary"]:not(#main *, ${MENU} *)`,
         `${SCREENS} :is(${MEDIA}):not([data-wpg-small]):not(#main *):not(#pane-side *)`,
         '[data-testid="media-hub-modal"] :is([role="listitem"], [role="row"], [data-testid^="list-item-"])',
     ], 'var(--wpg-blur)')}
+/* Listede isimler gizliyse pencerelerdeki ve sağ paneldeki kişi listelerinde de gizlidir (anket oyları, üyeler…). */
+${rule([`${on('chats')} ${PEOPLE}`], blur('var(--wpg-blur)'))}
+${rule([`${on('chats', 'open')} :is([role="dialog"], ${RIGHT}):hover [data-testid="cell-frame-title"]:not(${MENU} *, #pane-side *)`], clear())}
+/* Yıldızlı mesaj gibi balonlarda fotoğraf yazıyla birlikte açılır. */
+${rule([`${on('elsewhere', 'open')} ${SCREENS} ${BUBBLE}:hover :is(${MEDIA}):not([data-wpg-small]):not(#main *):not(#pane-side *)`], clear())}
 /* Sol çekmecedeki listeler ana liste gibi davranır: imleç üstündeyken önizlemeler de açık. */
 ${rule([`${on('chats', 'open')} ${LEFT}:hover [data-testid="cell-frame-secondary"]:not(#main *)`], clear())}
 /* Tam ekran görüntüleyici: fotoğrafı/videoyu kendin açtın, ana görüntü ve oynatıcı hep net. */
@@ -155,9 +167,9 @@ ${rule([`${on('names', 'open')} ${RIGHT}:hover [data-wpg-info]`], clear())}
 
 /* WhatsApp arkadayken: üstteki bölgelerin hepsi kapalıdır (apply); burada kalan yazılar da kapanır.
    Boş arama kutusunun ipucu ve düğme simgeleri içerik değildir, açık kalır. */
-${rule([`${on('unfocused')} #main footer [contenteditable]`, `${on('unfocused')} #main header :is(span:not(:has(svg)), img)`,
+${rule([`${on('unfocused')} #main footer [contenteditable]`, `${on('unfocused')} video:not(#main *)`, `${on('unfocused')} #main header :is(span:not(:has(svg)), img)`,
         `${on('unfocused')} #side :is(input:not(:placeholder-shown), [contenteditable])`,
-        `${on('unfocused')} ${SCREENS} :is(span[dir], [data-testid="selectable-text"], [contenteditable], h1, h2, ${MEDIA}):not(#main *):not(#pane-side *):not(${LEFT} *, ${TITLE} *, ${WELCOME} *)`],
+        `${on('unfocused')} ${SCREENS} :is(span[dir], [data-testid="selectable-text"], [contenteditable], h1:not([data-testid="popup-title"]), h2, ${MEDIA}):not(#main *):not(#pane-side *):not(${LEFT} *, ${TITLE} *, ${WELCOME} *)`],
         blur('var(--wpg-blur)'))}
 
 /* Yedek koruma: WhatsApp yapısını değiştirir de liste ya da mesaj satırları tanınmazsa bölge açık
@@ -216,7 +228,12 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
     let away = !document.querySelector(':hover');
     let toldOut = false;        // dışarıda olduğunu yardımcı uygulama mı söyledi
     let onList = false;         // imleç sohbetin solunda mı (sohbet listesi, arşiv, kenar çubuğu)
+    // Okuma modu: imleç sohbette mi? Sohbetten açılan menü, tepki çubuğu ve emoji paneli sohbetin dışına çizilir;
+    // imleç onlara geçince önceki durum korunur, mesajlar menü açıldı diye kapanmaz.
+    let chatting = !!document.querySelector('#main:hover');
+    const FLOATING = '#wa-popovers-bucket, #expressions-panel-container, [role="menu"]';
     let ctrl = false;
+    let lastPointer = null, lastMain = null;
     let typedAt = -Infinity;    // imleç dışarıdayken son yazma anı
     let backTimer = 0, typeTimer = 0, badgeTimer = 0;
     const suspectSince = {};
@@ -229,10 +246,12 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
         const s = settings;
         // WhatsApp arkada: seviyede açık bırakılanlar dahil her içerik kapanır, hiçbir şey imleçle açılmaz.
         const shut = s.unfocused;
-        const amount = Math.max(s.blurAmount | 0, shut ? 14 : 0) + 'px', vars = css && css.cssRules[0].style;
+        const amount = Math.max(s.blurAmount >= 1 ? s.blurAmount | 0 : 10, shut ? 14 : 0) + 'px', vars = css && css.cssRules[0].style;
         if (vars && vars.getPropertyValue('--wpg-blur').trim() !== amount) vars.setProperty('--wpg-blur', amount);
 
         const main = document.querySelector('#main');
+        // Sohbet, imleç yerinden oynamadan açıldıysa imlecin hangi tarafta olduğunu yeniden hesapla.
+        if (main !== lastMain) { lastMain = main; if (lastPointer) onList = leftOfChat(lastPointer); }
         const self = s.exemptSelf && !!main && !!main.querySelector('header [data-testid="you-label"]');
         const msgs = shut || (s.blurMessages && !self);
         flag('chats', shut || (s.blurChats && !s.previewOnly));
@@ -244,10 +263,12 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
         flag('elsewhere', shut || s.blurElsewhere);
         flag('read', s.readWholeChat);
         flag('open', !shut && !away && (!s.revealWithCtrl || ctrl));
+        flag('away', away);
+        flag('chatting', chatting && !away);
         flag('panic', s.panic);
         flag('unfocused', shut);
         // Tanınan bir liste yoksa neyin yazı olduğu bilinmez: arkadayken sayfanın tamamını ört.
-        flag('cover', shut && !document.querySelector(`${PANE}, [data-testid="chat-list"]:not(${LEFT} *)`));
+        flag('cover', shut && !!document.querySelector('#side, #main') && !document.querySelector(`${PANE}, [data-testid="chat-list"]:not(${LEFT} *)`));
         flag('hidden', document.hidden);
 
         if (shut || s.blurElsewhere) markSmallMedia(document, SCREEN_MEDIA);
@@ -275,7 +296,8 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
         const list = document.querySelector(`${PANE}, [data-testid="chat-list"]:not(${LEFT} *)`);
         const wait = settings.fallbackAfter;
         suspect('fb-side', settings.blurChats && !!side && !list, wait);
-        const parts = msgs && main && !rowCount ? bodyParts(main) : [];
+        const notice = main && main.querySelector('[data-testid*="suspended-conversation-panel"]'); // kapatılmış kanal duyurusu
+        const parts = msgs && main && !rowCount && !notice ? bodyParts(main) : [];
         for (const c of parts) mark(c, 'part', true);
         suspect('fb-main', parts.reduce((n, c) => n + c.textContent.length, 0) > 60, wait); // yalnız uzunluk
         // Ne liste ne sohbet var ama sayfa düğme dolu: giriş ya da yükleme ekranı değil, tanınmayan bir arayüz.
@@ -304,16 +326,22 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
     // Boyutu henüz 0 olanlar (yükleniyor) bulanık kalır ve yüklenince yeniden ölçülür.
     function markSmallMedia(root, sel) {
         for (const el of root.querySelectorAll(`${sel}:not([data-wpg-m])`)) {
-            const r = el.getBoundingClientRect();
-            if (r.width === 0 && r.height === 0) continue;
+            const r = { width: el.offsetWidth, height: el.offsetHeight }; // açılış animasyonunun küçültmesinden etkilenmez
+            if (r.width === 0 || r.height === 0) continue;
             el.setAttribute('data-wpg-m', '1');
             const round = Math.abs(r.width - r.height) < 2 && isRound(el);
-            mark(el, 'small', (r.width < 32 && r.height < 32) || round);
+            mark(el, 'small', (r.width < 32 && r.height < 32) || round || isEmoji(el) || (el.tagName === 'CANVAS' && r.height <= 40)); // canvas: ses dalgası
         }
+    }
+    // Tek başına gönderilen büyük emoji fotoğraf değildir, yazı gibi davranır.
+    function isEmoji(el) {
+        return el.tagName === 'IMG' && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(el.alt)
+            && /^[\p{Extended_Pictographic}\p{Emoji_Component}\u200d]+$/u.test(el.alt);
     }
     function isRound(el) {
         for (let e = el, i = 0; e && i < 4; e = e.parentElement, i++) {
             const br = getComputedStyle(e).borderRadius;
+            if (Math.min(e.offsetWidth, e.offsetHeight) < 4) continue;
             if (br.includes('50%') || parseFloat(br) >= Math.min(e.offsetWidth, e.offsetHeight) / 2 - 1) return true;
         }
         return false;
@@ -368,6 +396,14 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
         const name = title && title.textContent.trim();
         for (const el of document.querySelectorAll('[data-testid="chat-search-prompt"], [data-testid="chat-search-prompt"] *'))
             mark(el, 'info', !!name && !el.children.length && el.textContent.includes(name));
+        // Onay pencereleri sabit yazıdır; yalnız içinde bir kişi/grup adı geçen yazı kapanır.
+        const popups = document.querySelectorAll('[data-testid="popup-title"], [data-testid="popup-contents"] :is(div, span, p)');
+        if (!popups.length) return;
+        const names = [name, ...[...document.querySelectorAll('#pane-side [data-testid="cell-frame-title"]')].map(e => e.textContent.trim())].filter(n => n && n.length > 2);
+        for (const el of popups) {
+            const own = el.matches('[data-testid="popup-title"]') || [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim());
+            mark(el, 'info', own && !el.closest(ITEM) && names.some(n => el.textContent.includes(n)));
+        }
     }
 
     // ---- Olaylar ------------------------------------------------------------------------------
@@ -397,6 +433,13 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
         return !!main && !main.contains(e.target) && e.clientX < main.getBoundingClientRect().left;
     }
 
+    function track(e) {
+        if (e.target.closest && e.target.closest(FLOATING)) return;
+        const main = document.querySelector('#main'), inside = !!main && main.contains(e.target);
+        setOnList(leftOfChat(e));
+        if (chatting !== inside) { chatting = inside; apply(); }
+    }
+
     const listeners = [];
     const listen = (target, type, fn) => { target.addEventListener(type, fn, true); listeners.push([target, type, fn]); };
 
@@ -404,8 +447,20 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
     // o "dışarıda" dediyse yalnız gerçek bir hareket açar: Chrome, sayfa değişince imleci son bildiği
     // yerde sayıp kendiliğinden mouseover üretir.
     listen(document, 'mouseout', (e) => { if (!e.relatedTarget) setAway(true); });
-    listen(document, 'mouseover', (e) => { setOnList(leftOfChat(e)); if (away && !toldOut) setAway(false); });
-    listen(document, 'mousemove', (e) => { toldOut = false; if (away) { setOnList(leftOfChat(e)); setAway(false); } });
+    listen(document, 'mouseover', (e) => { lastPointer = { target: e.target, clientX: e.clientX }; track(e); if (away && !toldOut) setAway(false); });
+    listen(document, 'mousemove', (e) => { toldOut = false; if (away) { track(e); setAway(false); } });
+    // Fare ipucunu (title) tarayıcı sayfanın dışına çizer, bulanıklık onu örtemez: kapalıyken kaldır, imleç gidince geri koy.
+    const titles = [];
+    const restoreTitles = () => { for (const [el, t] of titles.splice(0)) if (!el.hasAttribute('title')) el.setAttribute('title', t); };
+    listen(document, 'mouseover', (e) => {
+        restoreTitles();
+        if (!settings.panic && !settings.unfocused) return;
+        for (let el = e.target; el && el.getAttribute; el = el.parentElement) {
+            const t = el.getAttribute('title');
+            if (t) { titles.push([el, t]); el.removeAttribute('title'); }
+        }
+    });
+    listen(document, 'mouseout', (e) => { if (!e.relatedTarget) restoreTitles(); });
     // Sayfaya gerçekten tıklandıysa WhatsApp öndedir: yardımcı uygulamanın haberini bekleme
     // (o kapanmışsa sayfa kapalı kalmasın).
     listen(document, 'pointerdown', (e) => { if (e.isTrusted && settings.unfocused) update({ unfocused: false }); });
@@ -421,7 +476,12 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
     listen(window, 'keydown', (e) => setCtrl(e.ctrlKey));
     listen(window, 'keyup', (e) => setCtrl(e.ctrlKey));
     listen(window, 'blur', (e) => { if (e.target === window) setCtrl(false); });
-    listen(document, 'visibilitychange', apply);
+    listen(document, 'visibilitychange', () => {
+        apply();
+        // Windows gizli pencerede animasyonu durdurur: yarıda kalan geçişi bitir.
+        if (document.hidden) for (const a of document.getAnimations())
+            if (a.transitionProperty === 'filter' || a.transitionProperty === 'opacity') a.finish();
+    });
     const onMediaLoad = (e) => {
         const t = e.target;
         if (!t || !t.matches || !t.matches('img, video')) return;
@@ -457,7 +517,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
     function update(next, note) {
         const { pointerOut, ...rest } = next || {};
         const wasShut = settings.unfocused;
-        Object.assign(settings, rest);
+        for (const k in rest) if (typeof rest[k] === typeof settings[k]) settings[k] = rest[k]; // bozuk değer korumayı kapatmasın
         if (wasShut && !settings.unfocused) softOpen();
         if (typeof pointerOut === 'boolean') { toldOut = pointerOut; setAway(pointerOut); }
         apply();
@@ -466,8 +526,10 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
 
     function teardown() {
         dead = true;
+        if (window.__wpg && window.__wpg.teardown === teardown) delete window.__wpg;
         observer.disconnect();
         for (const [target, type, fn] of listeners) target.removeEventListener(type, fn, true);
+        restoreTitles();
         for (const t of [backTimer, typeTimer]) clearTimeout(t);
         if (sheet) document.adoptedStyleSheets = document.adoptedStyleSheets.filter(x => x !== sheet);
         if (styleEl) styleEl.remove();
@@ -503,7 +565,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
             if ([...main.querySelectorAll('[data-testid="quoted-message-color-bar"]')].some(e => !e.closest('[data-testid="quoted-message"]')))
                 p.push('alıntı kutusu tanınmadı');
             const rows = main.querySelectorAll(ROW);
-            if (root.hasAttribute('data-wpg-msgs') && rows.length > Math.max(0, settings.visibleMessages | 0) && !main.matches(':hover')) {
+            if (root.hasAttribute('data-wpg-msgs') && rows.length > Math.max(0, settings.visibleMessages | 0) && !root.hasAttribute('data-wpg-chatting') && !main.matches(':hover')) {
                 const target = settings.showAuthors && !settings.unfocused ? (rows[0].querySelector(BUBBLE) || rows[0]) : rows[0];
                 if (!blurred(target) && !target.querySelector('[data-wpg-bl]')) p.push('eski mesaj bulanık değil');
             }
@@ -523,7 +585,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
 
     // Belgenin kendisi izlenir: <html> ve <body> henüz yokken de başlar, ilk içerikle birlikte çalışır.
     const observer = new MutationObserver(apply);
-    observer.observe(document, { childList: true, subtree: true });
+    observer.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-testid', 'role'] });
     apply();
 
     window.__wpg = { version: VERSION, update, apply, teardown, settings, health, playing };
