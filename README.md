@@ -113,8 +113,9 @@ Tepsi menüsü → **Gelişmiş ayarlar → Kaldır…** WhatsApp bağlantısın
 
 - WhatsApp'ın kendi bildirimleri (Windows bildirimi) bu uygulamanın dışında kalıyor. Mesaj önizlemesini kapatmak için WhatsApp'ta: *Siz → Bildirimler → Önizlemeleri göster* kapalı olmalı.
 - WhatsApp simge durumuna küçültülünce görev çubuğundaki küçük önizleme, pencerenin küçültülmeden önceki son görüntüsünü gösterebilir.
+- Chrome eklentisinde panik kısayolu, boşta kalma ve ekran paylaşımı koruması yoktur; bunlar tepsi uygulamasının işi.
 - WhatsApp arayüz kodunu değiştirirse seçiciler (`#pane-side`, `#main`, `div[role="row"]`) güncellenmeli: `desktop/WhatsAppGizlilik/web/privacy.js`.
 
 ## Chrome eklentisi (WhatsApp Web)
 
-`chrome://extensions` → *Geliştirici modu* → *Paketlenmemiş öğe yükle* → `extension/` klasörünü seç.
+`chrome://extensions` → *Geliştirici modu* → *Paketlenmemiş öğe yükle* → `extension/` klasörünü seç. Masaüstü uygulamasıyla aynı bulanıklaştırma katmanını (`privacy.js`) kullanır; ayarları eklenti simgesinden açılır.

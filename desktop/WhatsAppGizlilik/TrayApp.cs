@@ -125,7 +125,7 @@ public sealed class TrayApp : Form
         _tray.BalloonTipClicked += async (_, _) => { if (!WhatsAppHost.IsSetUp()) await SetUpAsync(confirm: true); };
 
         _bridge = new CdpBridge(LoadScript(), SettingsJson);
-        _bridge.StateChanged += s => BeginInvoke(() => ShowState(s));
+        _bridge.StateChanged += s => { try { BeginInvoke(() => ShowState(s)); } catch (InvalidOperationException) { } }; // kapanırken
         _bridge.Start();
         ShowState(_bridge.Current);
 
@@ -277,7 +277,7 @@ public sealed class TrayApp : Form
     /// Sessiz bozulma kontrolü: WhatsApp arayüzü değiştiyse ve koruma çalışmıyorsa uyar.
     async Task CheckHealthAsync()
     {
-        if (_bridge.Current != CdpBridge.State.Connected || _s.Paused) { SetProblem(null); return; }
+        if (_bridge.Current != CdpBridge.State.Connected || _s.Paused) { _suspect = false; SetProblem(null); return; }
         var h = await _bridge.QueryAsync("window.__wpg && window.__wpg.health ? window.__wpg.health() : 'yok'");
         // Yanıt yok: Windows arka plandaki sayfayı askıya almış. Komut yığmak yerine sonraki turda bak.
         if (h == null) return;

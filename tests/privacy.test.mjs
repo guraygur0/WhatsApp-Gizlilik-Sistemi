@@ -36,7 +36,7 @@ const row = (i, { author = true, media = '' } = {}) => `<div role="row"><div dat
 // Sohbet satırı: ana listede, arşivde ve kilitli sohbetlerde aynı bileşen.
 const cell = (id) => `<div data-testid="cell-frame-container" style="height:40px"><span data-testid="cell-frame-title" id="${id}-ad">Kişi</span>
   <div data-testid="cell-frame-secondary" id="${id}-oniz">önizleme</div></div>`;
-const MAIN = `<div id="main"><div data-testid="conversation-panel-file-drop-surface"><header><span data-testid="conversation-info-header">Grup</span><button><span id="simge"><svg width="20" height="20"></svg></span></button></header>
+const MAIN = `<div id="main"><div data-testid="conversation-panel-file-drop-surface"><header><span data-testid="conversation-info-header"><span data-testid="conversation-info-header-chat-title">Grup</span></span><button><span id="simge"><svg width="20" height="20"></svg></span></button></header>
 <div data-testid="conversation-subheader" id="pin">sabit mesaj</div>
 <div id="rows">${Array.from({ length: 12 }, (_, i) => row(i)).join('')}
 ${row(12, { media: `<img id="photo" style="${box}">` })}</div>
@@ -452,6 +452,54 @@ scenario('boş sohbet', async p => {
     await p.fresh({ fallbackAfter: 100 });
     await p.ev(`document.querySelector('#rows').innerHTML = '<span id="bos">Bugün</span>'; tick(500)`);
     await p.check('boş sohbette yedek koruma devreye girmiyor', `hid('#bos')`, false);
+});
+
+scenario('bilgi paneli ve sohbet içi arama', async p => {
+    await p.fresh();
+    await p.ev(`document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(`<div data-testid="drawer-right" style="position:absolute;right:0;top:0;width:200px;z-index:9;background:#fff">
+        <div data-testid="chat-info-drawer"><header><div data-testid="contact-info-header"><h2 id="p-baslik">Kişi bilgisi</h2></div><div data-testid="group-info-header"><h2 id="p-baslik2">Grup bilgisi</h2></div></header>
+        <section><span id="p-ad">Kişi Adı</span></section>
+        <div data-testid="section-phone-number"><div><span id="p-etiket">Telefon</span></div><div><span id="p-tel">+90</span></div></div>
+        <div role="button" data-testid="block-media-links-docs"><span id="p-satir">Medya</span></div>
+        <div role="button">${cell('uye')}</div></div>
+        <div id="pane-side"><div data-testid="chat-search-prompt" ><b id="p-ipad">Grup</b><span id="p-ipucu"> içinde mesajları aratın</span></div><div data-testid="list-item-0">${cell('sonuc')}</div></div></div>`)}); tick()`);
+    await p.check('arama ipucu açık, bulunan mesaj bulanık', `!hid('#p-ipucu') && hid('#sonuc-ad') && hid('#sonuc-oniz')`);
+    await p.check('sağlık kontrolü temiz', `JSON.stringify(window.__wpg.health().problems)`, '[]');
+    await p.set({ unfocused: true });
+    await p.check('arkadayken ad, telefon ve üye bulanık', `['#p-ad', '#p-tel', '#uye-ad', '#sonuc-ad', '#p-ipad'].filter(s => !hid(s)).join()`, '');
+    await p.check('arkadayken başlık, etiket, ayar satırı ve ipucu açık', `['#p-baslik', '#p-baslik2', '#p-etiket', '#p-satir', '#p-ipucu'].filter(hid).join()`, '');
+    await p.set({ unfocused: false });
+    await p.over('#p-ipucu');
+    await p.check('imleç paneldeyken bulunan mesaj açık', `hid('#sonuc-ad') || hid('#sonuc-oniz')`, false);
+    await p.set({ hideNames: true });
+    await p.idle(); await p.leave();
+    await p.check('başlık gizliyken panelde ad ve telefon da bulanık', `hid('#p-ad') && hid('#p-tel') && !hid('#p-satir')`);
+});
+
+scenario('tıklayınca açılıyor', async p => {
+    await p.fresh({ unfocused: true });
+    await p.check('arkadayken kapalı', `hid('#t11')`);
+    const [x, y] = await p.ev(`edge('#t11')`);
+    for (const type of ['mousePressed', 'mouseReleased']) await p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    await p.tick();
+    await p.check('yardımcıdan haber gelmese de tıklayınca açılıyor', `hid('#t11')`, false);
+});
+
+scenario('chrome eklentisi', async p => {
+    const ext = (f) => readFileSync(join(here, '../extension', f), 'utf8');
+    await p.check('koruma katmanı masaüstüyle aynı', Promise.resolve(ext('privacy.js') === readFileSync(join(here, '../desktop/WhatsAppGizlilik/web/privacy.js'), 'utf8')));
+    await p.send('Page.enable');
+    // Eklentiler sayfadan yalıtılmış bir dünyada çalışır: aynısını kur, chrome.storage'ı taklit et.
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { worldName: 'eklenti', source: `window.chrome = { storage: { sync: { get: (k, cb) => cb({ blurOnUnfocus: false }) }, onChanged: { addListener() {} } } };
+        ${ext('privacy.js').replace(guard, '')}\n${ext('content.js')}` });
+    await p.load('/yavas');
+    await p.ev(`new Promise(r => { const t = setInterval(() => { if (document.querySelector('#t12')) { clearInterval(t); r(); } }, 10); })`);
+    await p.ev(HELPERS);
+    await p.check('sayfa yüklenirken eski mesaj ve liste bulanık', `document.readyState === 'loading' && hid('#t0') && hid('#pane-side')`);
+    await p.idle();
+    await p.check('son mesaj açık, fotoğraf bulanık', `!hid('#t11') && hid('#photo')`);
+    await p.leave();
+    await p.check('imleç çıkınca son mesaj kapanıyor', `hid('#t11')`);
 });
 
 scenario('söküm', async p => {

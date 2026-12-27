@@ -1,19 +1,9 @@
-document.addEventListener('DOMContentLoaded', () => {
-  const blurChatsCheckbox = document.getElementById('blurChats');
-  const blurMessagesCheckbox = document.getElementById('blurMessages');
+const defaults = { blurChats: true, blurMessages: true, alwaysBlurMedia: true, hideNames: false, blurOnUnfocus: true };
 
-  // Kayıtlı ayarları yükle
-  chrome.storage.sync.get(['blurChats', 'blurMessages'], (result) => {
-    blurChatsCheckbox.checked = result.blurChats !== false;
-    blurMessagesCheckbox.checked = result.blurMessages !== false;
-  });
-
-  // Ayarlar değiştiğinde kaydet
-  blurChatsCheckbox.addEventListener('change', (event) => {
-    chrome.storage.sync.set({ blurChats: event.target.checked });
-  });
-
-  blurMessagesCheckbox.addEventListener('change', (event) => {
-    chrome.storage.sync.set({ blurMessages: event.target.checked });
-  });
+chrome.storage.sync.get(defaults, (stored) => {
+  for (const id of Object.keys(defaults)) {
+    const box = document.getElementById(id);
+    box.checked = stored[id];
+    box.addEventListener('change', () => chrome.storage.sync.set({ [id]: box.checked }));
+  }
 });

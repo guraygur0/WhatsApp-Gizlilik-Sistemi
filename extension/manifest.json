@@ -1,19 +1,26 @@
 {
   "manifest_version": 3,
-  "name": "WhatsApp Gizlilik Eklentisi",
-  "version": "1.1",
-  "description": "WhatsApp Web'de sohbetleri ve eski mesajları blurlar.",
-  "permissions": ["storage"],
-  "host_permissions": ["https://web.whatsapp.com/*"],
+  "name": "WhatsApp Gizlilik Sistemi",
+  "version": "2.0",
+  "description": "WhatsApp Web'de sohbet listesini, mesajları ve fotoğrafları bulanıklaştırır.",
+  "minimum_chrome_version": "114",
+  "permissions": [
+    "storage"
+  ],
   "action": {
     "default_popup": "options.html",
     "default_icon": "icon.png"
   },
   "content_scripts": [
     {
-      "matches": ["https://web.whatsapp.com/*"],
-      "js": ["content.js"],
-      "css": ["styles.css"]
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "privacy.js",
+        "content.js"
+      ],
+      "run_at": "document_start"
     }
   ],
   "icons": {
