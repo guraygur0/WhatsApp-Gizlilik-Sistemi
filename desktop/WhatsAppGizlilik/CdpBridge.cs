@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -59,9 +61,13 @@ sealed class CdpBridge : IDisposable
                 else if (!WhatsAppHost.IsRunning()) Set(State.WhatsAppClosed);
                 else
                 {
-                    var wsUrl = await FindPageAsync(ct);
+                    var wsUrl = PortOpen() ? await FindPageAsync(ct) : null;
                     if (wsUrl == null) Set(State.Waiting);
-                    else await SessionAsync(wsUrl, ct);
+                    else
+                    {
+                        await SessionAsync(wsUrl, ct);
+                        Set(State.Waiting); // sayfa kapandı: yenisini hızlı ara
+                    }
                 }
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -70,9 +76,22 @@ sealed class CdpBridge : IDisposable
                 Set(State.Waiting);
             }
             // WhatsApp açılırken sık bak: script mesajlar çizilmeden yetişsin. Kapalıyken seyrek yeter.
-            int wait = Current == State.Waiting ? 250 : Current == State.WhatsAppClosed ? 1000 : 2000;
+            int wait = Current == State.Waiting ? 100 : Current == State.WhatsAppClosed ? 1000 : 2000;
             try { await Task.Delay(wait, ct); } catch { return; }
         }
+    }
+
+    /// Kapalı porta HTTP isteği 2 sn sürüyor (Windows bağlantıyı yineliyor, ölçüldü); bu yoklama 1 ms.
+    static bool PortOpen()
+    {
+        using var s = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        try
+        {
+            s.IOControl(unchecked((int)0x98000011), [0xFF, 0xFF, 0xFE, 0], null); // SIO_TCP_INITIAL_RTO: yineleme yok
+            s.Connect(IPAddress.Loopback, WhatsAppHost.Port);
+            return true;
+        }
+        catch (SocketException) { return false; }
     }
 
     async Task<string?> FindPageAsync(CancellationToken ct)
