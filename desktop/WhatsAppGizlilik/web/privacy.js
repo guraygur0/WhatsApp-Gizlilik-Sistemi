@@ -3,7 +3,7 @@
 // Seçiciler gerçek WhatsApp Desktop sayfasında ölçüldü; açılıp ölçülemeyen ekranlar (arşiv, kilitli
 // sohbetler, mini oynatıcı) WhatsApp'ın kendi arayüz kodundan okundu.
 (() => {
-    const VERSION = 25;
+    const VERSION = 26;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -55,7 +55,7 @@
     const BUBBLE = '[data-testid="msg-container"]';
     const ROW = '[role="row"]';
     const OLD = `${ROW}:not([data-wpg-keep])`;
-    const MEDIA = 'img, video, canvas, [style*="background-image"]';
+    const MEDIA = 'img, video, canvas, [style*="background-image"], [data-testid="chat_thread_gif_thumb_image"]';
     const QUOTE = ':is([data-testid="quoted-message"]:not([data-wpg-q-author]), [data-wpg-q-author] [data-wpg-ql])';
     const VIEWER = '[data-testid*="media-viewer"]';
     // "Sohbetler", "Arşivlenmiş" gibi ekran başlıkları: sabit arayüz yazısı, hiç bulanıklaşmaz.
@@ -72,7 +72,7 @@
     const LINE = '[data-testid^="list-item-"]';
     const HEADING = ':has(h1, h2, h3):not(:has([data-testid="cell-frame-container"]))';
     // İçerik değil menü olan satırlar: ayarlar, "Yeni topluluk", "Tümünü gör".
-    const MENU = ':is([data-testid^="li-"], [data-testid^="settings-drawer-item"], [data-testid="new-community-row"], [data-testid="community-tab-view-all-cell"])';
+    const MENU = ':is([data-testid^="li-"], [data-testid^="settings-drawer-item"], [data-testid="new-community-row"], [data-testid="community-tab-view-all-cell"], [data-testid="list-add-chats-button"])';
     const LEFT_CONTENT = [`${LIST}:not(${LIST} *):not(:has(${LINE}, ${MENU}))`, `${LINE}:not(${HEADING}):not(:has(${MENU}))`,
         `${ITEM}:not(${LIST} *, ${ITEM} *, ${MENU}, ${MENU} *):not(:has(${MENU}))`];
     // Aramalar çekmecesindeki liste de "pane-side" kimliğini taşır: ana liste, çekmecenin dışındaki.
@@ -80,7 +80,13 @@
     const RIGHT = '[data-testid="drawer-right"]';
     const PEOPLE = `:is([role="dialog"], ${RIGHT}) [data-testid="cell-frame-title"]:not(${MENU} *, #pane-side *)`;
     const FOUND = `${RIGHT} #pane-side :is(${LINE}, ${ITEM}:not(${LINE} *))`;
-    const LEFT_UNKNOWN = `${LEFT}:not(:has(${LIST}, ${ITEM}, [data-testid="community-settings-drawer"]))`;
+    // Listesi olmayan ama içeriği sabit ayar yazısı olan çekmeceler.
+    const PLAIN = ['community-settings-drawer', 'new-community-nux', 'ddm-drawer', 'group-settings-drawer', 'empty-community-tab-heading',
+        'status-privacy-audience-radiogroup'].map(t => `[data-testid="${t}"]`).join(', ');
+    const LEFT_UNKNOWN = `${LEFT}:not(:has(${LIST}, ${ITEM}, ${PLAIN}))`;
+    const LABEL = `:is(button, [role="button"]):not(${ITEM} *, ${BUBBLE} *, [data-testid*="description"]) *`;
+    // Gönderilmek üzere açılan fotoğrafın düzenleme ekranı.
+    const EDITOR = '[data-testid="drawer-middle"]:has([data-testid^="media-editor-"], [data-testid="media-caption-input-container"])';
     const LEAF = `:is(span, p, img, canvas, video, input, [contenteditable]):not(${TITLE} *, span *)`;
     // Tüm sayfa: filtre pencere boyundaki <body>'de durmalı. WhatsApp'ın absolute yerleşimi filtreli öğeye
     // göre hesaplanır; gövdenin çocuğunun yüksekliği 0 olduğundan orada sayfa çöker ve pencere kararır,
@@ -122,7 +128,15 @@ ${chat(['msgs', 'authors'], OLD, '[data-testid="addon-bubble-container"]', SOFT,
 /* Yazılan bağlantının yazma alanı üstündeki önizlemesi. */
 ${chat(['msgs'], 'footer', '[data-testid="compose-box-link-preview"]', SOFT, { loose: true })}
 /* Sohbetin dışına çizilenler: "@" kişi listesi ve isim geçebilen kısa bildirimler. Yalnız sen bakmıyorken kapanır. */
-${rule(['away', 'unfocused'].map(f => `${on('msgs', f)} :is([data-testid$="mention-list-item"], [data-testid="toast-body"])`), blur('var(--wpg-blur)'))}
+${rule(['away', 'unfocused'].flatMap(f => [
+        `${on('msgs', f)} :is([data-testid="toast-body"], [data-testid^="reactions-details-cell"])`,
+        `${on('msgs', f, ...(f === 'away' ? ['!typing'] : []))} [data-testid$="mention-list-item"]`,
+        `${on('chats', f)} ${LEFT} :is([data-testid="participant-picker-chip"], [contenteditable], input:not(:placeholder-shown))`,
+    ]), blur('var(--wpg-blur)'))}
+/* İmleç dışarıdayken pencerelerdeki metin: düzenlenen mesaj, anket, hızlı arama, görüntüleyicideki ad ve açıklama. */
+${rule([`${on('elsewhere', 'away')} ${VIEWER} :is([data-testid="cell-frame-title"], p span[dir])`,
+        `${on('elsewhere', 'away')} :is([role="dialog"], [data-testid="poll-details-drawer"]) :is(span[dir], [contenteditable]):not(#main *, ${TITLE} *, ${LEFT} *, ${LABEL})`],
+        blur('var(--wpg-blur)'))}
 /* İmleç geri dönünce son mesajlar bir anda değil, yumuşak açılsın. */
 ${rule([`${on('back')} #main ${ROW}[data-wpg-keep]`, `${on('back')} #main ${ROW}[data-wpg-keep] :is(${BUBBLE}, [data-wpg-bl])`],
         'transition: filter var(--wpg-show), opacity var(--wpg-show) !important;')}
@@ -156,6 +170,9 @@ ${rule([`${on('chats', 'open')} ${LEFT}:hover [data-testid="cell-frame-secondary
 /* Tam ekran görüntüleyici: fotoğrafı/videoyu kendin açtın, ana görüntü ve oynatıcı hep net. */
 ${rule([`${on('elsewhere', '!unfocused')} ${VIEWER} :is(${MEDIA}):not([data-wpg-small]):not(#main *):not(#pane-side *)`],
         'filter: none !important; transition: none !important;')}
+/* Göndereceğin fotoğrafı düzenlerken de net: katman katman tuval olduğundan imleçle açılamazdı. */
+${rule([`${on('elsewhere', '!unfocused')} ${EDITOR} :is(${MEDIA}):not([data-wpg-small]):not(#main *):not(#pane-side *)`],
+        'filter: none !important; transition: none !important;')}
 
 /* Sohbet içi aramanın sonuçları: arama kutusu ve ipucu açık, bulunan mesajlar kapalı. */
 ${rule([`${on('elsewhere')} ${FOUND}`], blur('var(--wpg-blur)'))}
@@ -163,13 +180,13 @@ ${rule([`${on('elsewhere', 'open')} ${RIGHT}:hover #pane-side :is(${LINE}, ${ITE
 
 /* Kişi/grup bilgisi panelindeki kişisel yazılar (ad, telefon, hakkında): başlıkla birlikte kapanır. */
 ${rule([`${on('names')} [data-wpg-info]`], blur('var(--wpg-blur)'))}
-${rule([`${on('names', 'open')} ${RIGHT}:hover [data-wpg-info]`], clear())}
+${rule([`${on('names', 'open')} :is(${RIGHT}, [role="dialog"]):hover [data-wpg-info]`], clear())}
 
 /* WhatsApp arkadayken: üstteki bölgelerin hepsi kapalıdır (apply); burada kalan yazılar da kapanır.
    Boş arama kutusunun ipucu ve düğme simgeleri içerik değildir, açık kalır. */
 ${rule([`${on('unfocused')} #main footer [contenteditable]`, `${on('unfocused')} video:not(#main *)`, `${on('unfocused')} #main header :is(span:not(:has(svg)), img)`,
         `${on('unfocused')} #side :is(input:not(:placeholder-shown), [contenteditable])`,
-        `${on('unfocused')} ${SCREENS} :is(span[dir], [data-testid="selectable-text"], [contenteditable], h1:not([data-testid="popup-title"]), h2, ${MEDIA}):not(#main *):not(#pane-side *):not(${LEFT} *, ${TITLE} *, ${WELCOME} *)`],
+        `${on('unfocused')} ${SCREENS} :is(span[dir], [data-testid="selectable-text"], [contenteditable], h1:not([data-testid="popup-title"]), h2, ${MEDIA}):not(#main *):not(#pane-side *):not(${LEFT} *, ${TITLE} *, ${WELCOME} *, ${MENU} *, ${LABEL})`, `${on('unfocused')} [data-wpg-info]`],
         blur('var(--wpg-blur)'))}
 
 /* Yedek koruma: WhatsApp yapısını değiştirir de liste ya da mesaj satırları tanınmazsa bölge açık
@@ -265,13 +282,14 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
         flag('open', !shut && !away && (!s.revealWithCtrl || ctrl));
         flag('away', away);
         flag('chatting', chatting && !away);
+        flag('typing', performance.now() - typedAt < s.typingHold);
         flag('panic', s.panic);
         flag('unfocused', shut);
         // Tanınan bir liste yoksa neyin yazı olduğu bilinmez: arkadayken sayfanın tamamını ört.
         flag('cover', shut && !!document.querySelector('#side, #main') && !document.querySelector(`${PANE}, [data-testid="chat-list"]:not(${LEFT} *)`));
         flag('hidden', document.hidden);
 
-        if (shut || s.blurElsewhere) markSmallMedia(document, SCREEN_MEDIA);
+        if (shut || s.blurElsewhere) for (const sc of document.querySelectorAll(SCREENS)) markSmallMedia(sc, `:is(${MEDIA})`);
         const rows = main ? main.querySelectorAll('div[role="row"]') : [];
         const cut = rows.length - (recentOpen() ? Math.max(0, s.visibleMessages | 0) : 0);
         for (let i = 0; i < rows.length; i++) mark(rows[i], 'keep', i >= cut);
@@ -282,6 +300,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
         }
         if (shut || s.hideNames) markInfo();
         fallback(main, rows.length, msgs);
+        syncTitles();
     }
 
     /// Son mesajlar açık mı? İmleç WhatsApp'tan çıkınca ya da listeye geçince kapanır; o sırada sohbete yazılıyorsa açık kalır.
@@ -321,7 +340,6 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
     // ---- İşaretleme ---------------------------------------------------------------------------
 
     const ROW_MEDIA = `[role="row"] :is(${MEDIA})`;
-    const SCREEN_MEDIA = `${SCREENS} :is(${MEDIA})`;
     // Emoji/simge gibi küçük görselleri ve yuvarlak profil resimlerini ölç, açık bırak.
     // Boyutu henüz 0 olanlar (yükleniyor) bulanık kalır ve yüklenince yeniden ölçülür.
     function markSmallMedia(root, sel) {
@@ -335,7 +353,7 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
     }
     // Tek başına gönderilen büyük emoji fotoğraf değildir, yazı gibi davranır.
     function isEmoji(el) {
-        return el.tagName === 'IMG' && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(el.alt)
+        return el.tagName === 'IMG' && el.offsetWidth <= 130 && !el.src.startsWith('blob:') && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(el.alt)
             && /^[\p{Extended_Pictographic}\p{Emoji_Component}\u200d]+$/u.test(el.alt);
     }
     function isRound(el) {
@@ -384,25 +402,29 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
     // Bilgi panelinde ayar satırları ve bölüm adları sabit arayüz yazısıdır; kalan her yazı kişiseldir.
     // Tanınmayan yeni bir yazı da işaretlenir: açık kalmaktansa kapansın.
     function markInfo() {
+        const title = document.querySelector('[data-testid="conversation-info-header-chat-title"]');
+        const name = title && title.textContent.trim();
+        const names = [...new Set([name, ...[...document.querySelectorAll('[data-testid="cell-frame-title"], [data-testid="author"]')]
+            .map(e => e.textContent.trim())])].filter(n => n && n.length > 1);
+        const named = (el) => names.some(n => el.textContent.includes(n));
         for (const el of document.querySelectorAll('[data-testid$="info-drawer"] :is(span, p, h1, h2, h3, div)')) {
             if (![...el.childNodes].some(n => n.nodeType === 3 && n.data.trim())) continue;
-            const inRow = el.closest('button, [role="button"]') && !el.closest(ITEM);
+            const inRow = el.closest('button, [role="button"]') && !el.closest(`${ITEM}, [data-testid*="description"]`) && !named(el); // "… kişisini engelle"
             const section = el.closest('[data-testid^="section-"]');
             const label = section && section.querySelector('span') === el && section.textContent.length > el.textContent.length;
             mark(el, 'info', !inRow && !label && !el.closest(`${TITLE}, [data-testid$="section-header"]`));
         }
         // Sohbet içi aramanın ipucunda kişi/grup adı geçer: yalnız o parça kapanır.
-        const title = document.querySelector('[data-testid="conversation-info-header-chat-title"]');
-        const name = title && title.textContent.trim();
         for (const el of document.querySelectorAll('[data-testid="chat-search-prompt"], [data-testid="chat-search-prompt"] *'))
             mark(el, 'info', !!name && !el.children.length && el.textContent.includes(name));
         // Onay pencereleri sabit yazıdır; yalnız içinde bir kişi/grup adı geçen yazı kapanır.
         const popups = document.querySelectorAll('[data-testid="popup-title"], [data-testid="popup-contents"] :is(div, span, p)');
         if (!popups.length) return;
-        const names = [name, ...[...document.querySelectorAll('#pane-side [data-testid="cell-frame-title"]')].map(e => e.textContent.trim())].filter(n => n && n.length > 2);
+        // Adı hiçbir listede görünmeyen kişi: cümle ortasında büyük harf ya da numara varsa isim say.
+        const looksNamed = (t) => /\s["“'~@+]*[\p{Lu}\d]/u.test(t.replace(/WhatsApp|Meta|Web|AI/g, ''));
         for (const el of popups) {
             const own = el.matches('[data-testid="popup-title"]') || [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim());
-            mark(el, 'info', own && !el.closest(ITEM) && names.some(n => el.textContent.includes(n)));
+            mark(el, 'info', own && !el.closest(ITEM) && (named(el) || (el.matches('[data-testid="popup-title"]') && looksNamed(el.textContent))));
         }
     }
 
@@ -452,15 +474,16 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
     // Fare ipucunu (title) tarayıcı sayfanın dışına çizer, bulanıklık onu örtemez: kapalıyken kaldır, imleç gidince geri koy.
     const titles = [];
     const restoreTitles = () => { for (const [el, t] of titles.splice(0)) if (!el.hasAttribute('title')) el.setAttribute('title', t); };
-    listen(document, 'mouseover', (e) => {
-        restoreTitles();
-        if (!settings.panic && !settings.unfocused) return;
-        for (let el = e.target; el && el.getAttribute; el = el.parentElement) {
+    function syncTitles() {
+        const closed = settings.panic || settings.unfocused || (settings.revealWithCtrl && !ctrl);
+        if (!closed || !lastPointer) return restoreTitles();
+        for (let el = lastPointer.target; el && el.getAttribute; el = el.parentElement) {
             const t = el.getAttribute('title');
             if (t) { titles.push([el, t]); el.removeAttribute('title'); }
         }
-    });
-    listen(document, 'mouseout', (e) => { if (!e.relatedTarget) restoreTitles(); });
+    }
+    listen(document, 'mouseover', () => { restoreTitles(); syncTitles(); });
+    listen(document, 'mouseout', (e) => { if (!e.relatedTarget) { lastPointer = null; restoreTitles(); } });
     // Sayfaya gerçekten tıklandıysa WhatsApp öndedir: yardımcı uygulamanın haberini bekleme
     // (o kapanmışsa sayfa kapalı kalmasın).
     listen(document, 'pointerdown', (e) => { if (e.isTrusted && settings.unfocused) update({ unfocused: false }); });
@@ -567,7 +590,9 @@ ${page('panic')}, ${page('hidden')} { transition: none !important; }
             const rows = main.querySelectorAll(ROW);
             if (root.hasAttribute('data-wpg-msgs') && rows.length > Math.max(0, settings.visibleMessages | 0) && !root.hasAttribute('data-wpg-chatting') && !main.matches(':hover')) {
                 const target = settings.showAuthors && !settings.unfocused ? (rows[0].querySelector(BUBBLE) || rows[0]) : rows[0];
-                if (!blurred(target) && !target.querySelector('[data-wpg-bl]')) p.push('eski mesaj bulanık değil');
+                // İşaretin varlığı yetmez: işaretli parça gerçekten bulanık mı?
+                const part = (settings.showAuthors && !settings.unfocused && target.querySelector('[data-wpg-bl]')) || target;
+                if (!blurred(part)) p.push('eski mesaj bulanık değil');
             }
         }
         return done();

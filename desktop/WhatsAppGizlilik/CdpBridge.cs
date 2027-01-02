@@ -27,6 +27,8 @@ sealed class CdpBridge : IDisposable
 
     /// Sayfaya bağlantı var mı (sayfa uykudaysa yanıt gecikebilir)?
     public bool HasSession => _ws != null;
+    /// Katman sayfada hata verdi mi?
+    public bool LayerFailed { get; private set; }
 
     public State Current { get; private set; } = State.Waiting;
     public event Action<State>? StateChanged;
@@ -110,14 +112,7 @@ sealed class CdpBridge : IDisposable
                 // Bu kopya yenilenen sayfada eski ayarlarla koşar: güncel ayarlar gelene dek her şey kapalı başlasın.
                 ["source"] = InjectSource() + "\nwindow.__wpg && window.__wpg.update({ unfocused: true });",
             }, ct);
-            // "Bağlı" ancak katman sayfada gerçekten çalışınca: yanıt okuma döngüsünde gelir.
-            var ready = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _ = ready.Task.ContinueWith(t => { if (t.Result is JsonValue && _ws == ws) Set(State.Connected); }, TaskScheduler.Default);
-            await SendAsync("Runtime.evaluate", () => new JsonObject
-            {
-                ["expression"] = InjectSource() + "\nwindow.__wpg && window.__wpg.version;",
-                ["returnByValue"] = true,
-            }, ct, ready);
+            await InjectAsync(ct);
 
             var buf = new byte[64 * 1024];
             using var acc = new MemoryStream(); // çok baytlı karakterler parça sınırında bölünmesin
@@ -142,7 +137,23 @@ sealed class CdpBridge : IDisposable
         }
     }
 
-    Task InjectAsync(CancellationToken ct) => EvalAsync(InjectSource, ct);
+    /// Katmanı bas. "Bağlı" ancak katman sayfada gerçekten çalışınca: yanıt okuma döngüsünde gelir.
+    async Task InjectAsync(CancellationToken ct)
+    {
+        var ws = _ws;
+        var ready = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = ready.Task.ContinueWith(t =>
+        {
+            if (t.Result is not JsonValue v || ws == null || _ws != ws) return;
+            LayerFailed = !v.TryGetValue<int>(out _);
+            if (!LayerFailed) Set(State.Connected);
+        }, TaskScheduler.Default);
+        await SendAsync("Runtime.evaluate", () => new JsonObject
+        {
+            ["expression"] = InjectSource() + "\nwindow.__wpg ? window.__wpg.version : 'yok';",
+            ["returnByValue"] = true,
+        }, ct, ready);
+    }
 
     string InjectSource() =>
         $"window.__WPG_INIT = {_settingsJson()};\n{_script}\nwindow.__wpg && window.__wpg.update(window.__WPG_INIT);";

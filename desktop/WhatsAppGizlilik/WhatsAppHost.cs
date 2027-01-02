@@ -21,6 +21,13 @@ static class WhatsAppHost
     const string RunName = "WhatsAppGizlilik";
     static string Args => $"--remote-debugging-port={Port} --remote-debugging-address=127.0.0.1";
 
+    /// Politika değeri (ne yazıyor olursa olsun) duruyor mu? Kaldırırken buna bakılır.
+    public static bool HasPolicy()
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(PolicyKey);
+        return k?.GetValue(ExeName) != null;
+    }
+
     public static bool IsSetUp()
     {
         using var k = Registry.CurrentUser.OpenSubKey(PolicyKey);
@@ -41,7 +48,7 @@ static class WhatsAppHost
 
     /// Kurulumu kaldırır. Kullanıcı UAC'yi reddederse false.
     public static bool Remove() =>
-        RunRegElevated($"delete \"{UserKey}\" /v {ExeName} /f") && !IsSetUp();
+        RunRegElevated($"delete \"{UserKey}\" /v {ExeName} /f") && !HasPolicy();
 
     static bool RunRegElevated(string args)
     {
@@ -62,9 +69,20 @@ static class WhatsAppHost
         catch (System.ComponentModel.Win32Exception) { return false; } // UAC reddedildi
     }
 
+    static int _pid;
+
+    /// Son bilinen süreç hâlâ yaşıyorsa bütün süreç listesini tarama (ölçüldü: 8-14 ms yerine 0,1 ms; saniyede 4 kez sorulur).
     public static bool IsRunning()
     {
+        if (_pid != 0)
+            try
+            {
+                using var p = Process.GetProcessById(_pid);
+                if (string.Equals(p.ProcessName, ProcName, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            catch { }
         var ps = Process.GetProcessesByName(ProcName);
+        _pid = ps.Length > 0 ? ps[0].Id : 0;
         foreach (var p in ps) p.Dispose();
         return ps.Length > 0;
     }
@@ -111,6 +129,46 @@ static class WhatsAppHost
     [DllImport("user32.dll")] static extern bool GetCursorPos(out Point p);
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point p);
     const uint GA_ROOTOWNER = 3;
+
+    delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr hWnd);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
+    const int DWMWA_FORCE_ICONIC_REPRESENTATION = 7;
+
+    /// WhatsApp'ın görünen (küçültülmüş olabilir) başlıklı pencereleri.
+    static List<IntPtr> Windows()
+    {
+        var found = new List<IntPtr>();
+        var ps = Process.GetProcessesByName(ProcName);
+        var ids = ps.Select(p => (uint)p.Id).ToHashSet();
+        foreach (var p in ps) p.Dispose();
+        if (ids.Count > 0)
+            EnumWindows((h, _) =>
+            {
+                GetWindowThreadProcessId(h, out var pid);
+                if (ids.Contains(pid) && IsWindowVisible(h) && GetWindowTextLength(h) > 0) found.Add(h);
+                return true;
+            }, IntPtr.Zero);
+        return found;
+    }
+
+    /// Windows, bildirim almak için WhatsApp'ı penceresiz başlatabilir: o sırada görünen bir sohbet yoktur.
+    public static bool HasWindow() => Windows().Count > 0;
+
+    /// Alt+Tab ve görev çubuğu önizlemesinde içerik yerine simge göster. Küçültülen pencerenin önizlemesi
+    /// yoksa son net görüntüyü tutar. Küçültülmüş pencerede geri alınmaz: eski net görüntü geri gelirdi.
+    public static void HidePreview(bool hide)
+    {
+        foreach (var h in Windows())
+        {
+            if (!hide && IsIconic(h)) continue;
+            int v = hide ? 1 : 0;
+            DwmSetWindowAttribute(h, DWMWA_FORCE_ICONIC_REPRESENTATION, ref v, sizeof(int));
+        }
+    }
 
     /// Ön plandaki pencere WhatsApp'a mı ait?
     public static bool IsForeground() => Owns(GetForegroundWindow());

@@ -98,9 +98,12 @@ public static class ShareDetector
     }
 
     /// Şu an ekran paylaşılıyorsa nedeni, değilse null.
-    public static string? ActiveShare()
+    public static string? ActiveShare() => ActiveShares().FirstOrDefault();
+
+    /// Açık bütün "ekran paylaşılıyor" göstergeleri.
+    public static List<string> ActiveShares()
     {
-        string? found = null;
+        var found = new List<string>();
         var sb = new StringBuilder(256);
         var cb = new StringBuilder(128);
         int self = Environment.ProcessId;
@@ -127,8 +130,8 @@ public static class ShareDetector
             try { using var pr = Process.GetProcessById((int)pid); proc = pr.ProcessName; } catch { return true; }
             cb.Clear(); GetClassName(h, cb, cb.Capacity);
             GetWindowRect(h, out var r);
-            found = Classify(proc, cb.ToString(), title, r.B - r.T, ex);
-            return found == null;
+            if (Classify(proc, cb.ToString(), title, r.B - r.T, ex) is { } share && !found.Contains(share)) found.Add(share);
+            return true;
         }, IntPtr.Zero);
         return found;
     }

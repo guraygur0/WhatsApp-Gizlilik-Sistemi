@@ -73,6 +73,8 @@
       transition: .4s;
       border-radius: 50%;
     }
+    input:focus-visible + .slider { outline: 2px solid #00a884; outline-offset: 2px; }
+    .note { font-size: 12px; color: #777; margin: 14px 0 0; }
     input:checked + .slider {
       background-color: #00a884; /* WhatsApp Yeşili */
     }
@@ -84,45 +86,47 @@
 <body>
   <h3><img src="icon.png" alt="Icon"> WhatsApp Gizlilik Sistemi</h3>
   
-  <div class="option">
+  <label class="option">
     <span class="label-text">Sohbet listesini gizle</span>
-    <label class="switch">
+    <span class="switch">
       <input type="checkbox" id="blurChats">
       <span class="slider"></span>
-    </label>
-  </div>
+    </span>
+  </label>
 
-  <div class="option">
+  <label class="option">
     <span class="label-text">Eski mesajları gizle</span>
-    <label class="switch">
+    <span class="switch">
       <input type="checkbox" id="blurMessages">
       <span class="slider"></span>
-    </label>
-  </div>
+    </span>
+  </label>
 
-  <div class="option">
+  <label class="option">
     <span class="label-text">Fotoğraf ve videoları gizle</span>
-    <label class="switch">
+    <span class="switch">
       <input type="checkbox" id="alwaysBlurMedia">
       <span class="slider"></span>
-    </label>
-  </div>
+    </span>
+  </label>
 
-  <div class="option">
+  <label class="option">
     <span class="label-text">Sohbet başlığını gizle</span>
-    <label class="switch">
+    <span class="switch">
       <input type="checkbox" id="hideNames">
       <span class="slider"></span>
-    </label>
-  </div>
+    </span>
+  </label>
 
-  <div class="option">
+  <label class="option">
     <span class="label-text">Sekme önde değilken hepsini gizle</span>
-    <label class="switch">
+    <span class="switch">
       <input type="checkbox" id="blurOnUnfocus">
       <span class="slider"></span>
-    </label>
-  </div>
+    </span>
+  </label>
+
+  <p class="note">Bu pencere açıkken sayfa önde sayılmaz ve bulanık görünür. Eklentiyi güncelledikten sonra WhatsApp sekmesini yenile.</p>
 
   <script src="options.js"></script>
 </body>

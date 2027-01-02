@@ -1,5 +1,7 @@
 # WhatsApp Gizlilik Sistemi
 
+> Resmi değildir: WhatsApp ya da Meta ile bir bağı yoktur. WhatsApp'ın görünümünü yalnız kendi bilgisayarında değiştirir; sohbetleri okumaz, kaydetmez, internete bir şey göndermez.
+
 Bilgisayardaki **resmi WhatsApp Desktop** (Microsoft Store) uygulamasında sohbet listesini, eski mesajları ve sohbet başlığını bulanıklaştırır. Yanındaki biri ekranına baktığında sohbetlerin okunmasın diye yapıldı.
 
 İki parçası var:
@@ -26,7 +28,7 @@ Bu ayar **yalnız WhatsApp'ı** etkiler. Tepsi uygulaması bu yerel porttan (Chr
 
 Tepsideki simge (saatin yanında):
 
-- **Sol tık:** gizliliği duraklat / sürdür (evde yalnızken tek tıkla kapat)
+- **Sol tık:** gizliliği duraklat / sürdür (evde yalnızken tek tıkla kapat). Bilgisayar kilitlenince ya da uyuyunca koruma kendiliğinden geri gelir
 - **Sağ tık:** menü — **Seviye: Hafif / Normal / Sıkı** tek tıkla seçilir, ayrıntılar **Gelişmiş ayarlar** altında
 - Renkli simge = koruma açık · gri = duraklatıldı ya da WhatsApp'a bağlı değil
 
@@ -63,6 +65,7 @@ Bir kısayol başka bir uygulamadaysa yerine `Ctrl+Alt+Shift+` aynı harf kullan
 - WhatsApp odakta değilken bütün yazı, isim ve fotoğrafları bulanıklaştır (pencere düzeni görünür kalır; panik ve ekran paylaşımı pencerenin tamamını örter)
 - Boşta kalınca panik modu (1 / 3 / 5 / 10 dk): fareyi oynatınca ya da bir tuşa basınca kendiliğinden kalkar (ekran koruyucu gibi); elle açılan panik yalnız `Ctrl+Alt+H` ile kapanır. WhatsApp görüşmesi sürerken ya da WhatsApp'ta video izlerken devreye girmez
 - Ekran paylaşılırken gizle (varsayılan açık): Meet, Teams, Zoom ya da tarayıcıdan (Chrome, Edge, Brave, Opera, Firefox) ekran paylaşmaya başlayınca WhatsApp kendiliğinden tamamen gizlenir; paylaşım bitince geri açılır. Göstermek istersen `Ctrl+Alt+H`. Paylaşan uygulamanın "paylaşılıyor" çubuğuna, çubuğu olmayanlar (Discord yayını, OBS kaydı…) için Windows'un ekran yakalama kaydına bakar
+- Alt+Tab ve görev çubuğu önizlemesinde içeriği gizle (varsayılan açık): önizlemede yalnız WhatsApp simgesi görünür
 - Projektör / tanınmayan ekran bağlanınca gizle (varsayılan açık): ilk açılışta bağlı ekranlar tanıdık sayılır; daha önce görülmemiş bir ekran (projektör, toplantı odası TV'si, çoğaltma kipi dahil) bağlanınca gizler, çıkarılınca açar. Yeni monitörünü "Şu an bağlı ekranları tanıdık say" ile ekle
 - Sabitlenmiş mesaj şeridi de eski mesajlarla birlikte gizlenir
 - Yanıtlardaki alıntı kutusu, mesaj son 5'in içinde olsa da gizlenir; yanıt yazarken üstte çıkan alıntı da. Alıntılanan kişinin adı açık kalır
@@ -75,8 +78,11 @@ Ayarlar `%APPDATA%\WhatsAppGizlilik\settings.json` dosyasında. Script güncelle
 
 Gerekenler: Windows 10/11, Microsoft Store'dan WhatsApp, [.NET 10](https://dotnet.microsoft.com/download) (derlemek için SDK).
 
+Hazır bir exe yok, kendin derlersin:
+
 ```powershell
-cd desktop\WhatsAppGizlilik
+git clone https://github.com/guraygur0/WhatsApp-Gizlilik-Sistemi.git
+cd WhatsApp-Gizlilik-Sistemi\desktop\WhatsAppGizlilik
 dotnet publish -c Release -o ..\..\dist
 ..\..\dist\WhatsAppGizlilik.exe
 ```
@@ -109,10 +115,15 @@ Bulanıklaştırma katmanını görünmez Chrome'da sahte bir WhatsApp sayfasın
 
 Tepsi menüsü → **Gelişmiş ayarlar → Kaldır…** WhatsApp bağlantısını, otomatik başlatmayı, kısayolu, ayarları ve kurulum klasörünü siler, WhatsApp'ı yeniden başlatır.
 
+Uygulama açılmıyorsa elle: yönetici PowerShell'de aşağıdaki komutu çalıştır, WhatsApp'ı yeniden başlat ve Görev Yöneticisi → Başlangıç'tan WhatsAppGizlilik'i kapat.
+
+```powershell
+reg delete "HKCU\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments" /v WhatsApp.Root.exe /f
+```
+
 ## Bilinen sınırlar
 
 - WhatsApp'ın kendi bildirimleri (Windows bildirimi) bu uygulamanın dışında kalıyor. Mesaj önizlemesini kapatmak için WhatsApp'ta: *Siz → Bildirimler → Önizlemeleri göster* kapalı olmalı.
-- WhatsApp simge durumuna küçültülünce görev çubuğundaki küçük önizleme, pencerenin küçültülmeden önceki son görüntüsünü gösterebilir.
 - Bazı tam ekran paylaşımları (örneğin Slack ya da OBS'in varsayılan yakalama yöntemi) Windows'ta iz bırakmayabilir ve algılanmaz. Önemli bir sunumdan önce `Ctrl+Alt+H` ile kendin gizle. OBS'te yakalama yöntemi olarak "Windows 10 (1903 ve üstü)" seçilirse algılanır.
 - Kişi/grup bilgisi panelindeki ad ve telefon, WhatsApp öndeyken yalnız "Sohbet başlığını gizle" açıksa bulanıktır.
 - Chrome eklentisinde panik kısayolu, boşta kalma ve ekran paylaşımı koruması yoktur; bunlar tepsi uygulamasının işi.

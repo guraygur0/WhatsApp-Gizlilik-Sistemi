@@ -1,16 +1,21 @@
 // Koruma katmanı privacy.js'te (masaüstü uygulamasıyla aynı dosya; derleme sırasında kopyalanır).
 // Burası yalnız eklenti ayarlarını ve sekmenin önde olup olmadığını ona iletir.
 (() => {
-    const keys = ['blurChats', 'blurMessages', 'alwaysBlurMedia', 'hideNames', 'blurOnUnfocus'];
+    const defaults = { blurChats: true, blurMessages: true, alwaysBlurMedia: true, hideNames: false, blurOnUnfocus: true };
     let blurOnUnfocus = true;
 
-    function send(stored) {
-        const { blurOnUnfocus: shut, ...rest } = stored;
-        if (typeof shut === 'boolean') blurOnUnfocus = shut;
-        window.__wpg.update({ ...rest, unfocused: blurOnUnfocus && !document.hasFocus() });
+    const focus = () => window.__wpg.update({ unfocused: blurOnUnfocus && !document.hasFocus() });
+    function load(stored) {
+        const s = {};
+        for (const k in defaults) s[k] = typeof stored[k] === 'boolean' ? stored[k] : defaults[k]; // silinmiş ya da bozuk ayar: varsayılan
+        blurOnUnfocus = s.blurOnUnfocus;
+        delete s.blurOnUnfocus;
+        window.__wpg.update(s);
+        focus();
     }
 
-    chrome.storage.sync.get(keys, send);
-    chrome.storage.onChanged.addListener(() => chrome.storage.sync.get(keys, send));
-    for (const type of ['focus', 'blur']) window.addEventListener(type, (e) => { if (e.target === window) send({}); }, true);
+    const keys = Object.keys(defaults);
+    chrome.storage.sync.get(keys, load);
+    chrome.storage.onChanged.addListener(() => chrome.storage.sync.get(keys, load));
+    for (const type of ['focus', 'blur']) window.addEventListener(type, (e) => { if (e.target === window) focus(); }, true);
 })();

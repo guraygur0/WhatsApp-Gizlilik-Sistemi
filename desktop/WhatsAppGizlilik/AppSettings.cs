@@ -23,6 +23,7 @@ public sealed class AppSettings
     public bool ReadWholeChat { get; set; } = true;
     public bool AutoPanicShare { get; set; } = true;   // ekran paylaşılırken gizle
     public bool AutoPanicDisplay { get; set; } = true; // tanınmayan ekran/projektör bağlanınca gizle
+    public bool HidePreview { get; set; } = true;      // Alt+Tab / görev çubuğu önizlemesinde içerik yerine simge
     public List<string> KnownMonitors { get; set; } = new();
 
     public static string Dir { get; } =
@@ -53,7 +54,8 @@ public sealed class AppSettings
         return new() { ReadOnly = true }; // sağlam dosyanın üstüne varsayılanları yazma
     }
 
-    bool ReadOnly { get; init; }
+    /// Dosya okunamadığı için geçici varsayılanlar mı? (Kaydedilmez, okunabilince gerçeği yüklenir.)
+    [System.Text.Json.Serialization.JsonIgnore] public bool ReadOnly { get; init; }
 
     public void Save()
     {
