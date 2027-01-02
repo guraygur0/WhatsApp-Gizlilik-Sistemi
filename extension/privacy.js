@@ -3,7 +3,7 @@
 // Seçiciler gerçek WhatsApp Desktop sayfasında ölçüldü; açılıp ölçülemeyen ekranlar (arşiv, kilitli
 // sohbetler, mini oynatıcı) WhatsApp'ın kendi arayüz kodundan okundu.
 (() => {
-    const VERSION = 26;
+    const VERSION = 27;
     if (location.hostname !== 'web.whatsapp.com') return;
     if (window.__wpg && window.__wpg.version === VERSION) return;
     // Eski sürüm sayfada kaldıysa sök: güncelleme yeniden yükleme gerektirmesin.
@@ -85,8 +85,9 @@
         'status-privacy-audience-radiogroup'].map(t => `[data-testid="${t}"]`).join(', ');
     const LEFT_UNKNOWN = `${LEFT}:not(:has(${LIST}, ${ITEM}, ${PLAIN}))`;
     const LABEL = `:is(button, [role="button"]):not(${ITEM} *, ${BUBBLE} *, [data-testid*="description"]) *`;
-    // Gönderilmek üzere açılan fotoğrafın düzenleme ekranı.
-    const EDITOR = '[data-testid="drawer-middle"]:has([data-testid^="media-editor-"], [data-testid="media-caption-input-container"])';
+    // Gönderilmek üzere açılan fotoğrafın düzenleme ekranı ile grup/profil resmi kırpma ve hazırlama penceresi.
+    const EDITOR = ':is([data-testid="drawer-middle"]:has([data-testid^="media-editor-"], [data-testid="media-caption-input-container"]), '
+        + `[data-testid="profile-picture-edit-modal"], ${SCREENS}:has([data-testid^="crop-tool-"]))`;
     const LEAF = `:is(span, p, img, canvas, video, input, [contenteditable]):not(${TITLE} *, span *)`;
     // Tüm sayfa: filtre pencere boyundaki <body>'de durmalı. WhatsApp'ın absolute yerleşimi filtreli öğeye
     // göre hesaplanır; gövdenin çocuğunun yüksekliği 0 olduğundan orada sayfa çöker ve pencere kararır,
@@ -170,7 +171,7 @@ ${rule([`${on('chats', 'open')} ${LEFT}:hover [data-testid="cell-frame-secondary
 /* Tam ekran görüntüleyici: fotoğrafı/videoyu kendin açtın, ana görüntü ve oynatıcı hep net. */
 ${rule([`${on('elsewhere', '!unfocused')} ${VIEWER} :is(${MEDIA}):not([data-wpg-small]):not(#main *):not(#pane-side *)`],
         'filter: none !important; transition: none !important;')}
-/* Göndereceğin fotoğrafı düzenlerken de net: katman katman tuval olduğundan imleçle açılamazdı. */
+/* Göndereceğin fotoğrafı ya da grup resmini düzenlerken de net: katman katman tuval olduğundan imleçle açılamazdı. */
 ${rule([`${on('elsewhere', '!unfocused')} ${EDITOR} :is(${MEDIA}):not([data-wpg-small]):not(#main *):not(#pane-side *)`],
         'filter: none !important; transition: none !important;')}
 

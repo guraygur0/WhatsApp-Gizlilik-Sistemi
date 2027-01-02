@@ -584,6 +584,22 @@ scenario('küçük pencereler', async p => {
     await p.check('arkadayken hepsi bulanık, düğme açık', `${JSON.stringify(all)}.concat('#alt').filter(s => !hid(s)).join() + hid('#iptal')`, 'false');
 });
 
+scenario('grup resmi düzenleme', async p => {
+    // Gerçek yapı: üst üste iki tuval; üstteki fareyi yuttuğundan alttaki hiç :hover olmaz.
+    const layers = (id) => `<div style="position:relative;width:200px;height:200px"><canvas id="${id}-ust" width="200" height="200" style="position:absolute;z-index:2"></canvas><canvas id="${id}" width="200" height="200"></canvas></div>`;
+    await p.fresh();
+    await p.ev(`document.body.insertAdjacentHTML('beforeend', ${JSON.stringify(`<div style="position:absolute;left:320px;top:0;background:#fff">
+        <div role="dialog"><div data-testid="profile-picture-edit-modal"><div data-testid="drawer-x">${layers('kirp')}</div></div></div>
+        <div role="dialog">${layers('kamera')}<button data-testid="crop-tool-zoom-in">+</button></div>
+        <div role="dialog">${layers('baska')}</div></div>`)}); tick()`);
+    await p.check('kırpılan resim iki katmanıyla net', `['#kirp', '#kirp-ust', '#kamera', '#kamera-ust'].filter(hid).join()`, '');
+    await p.check('başka penceredeki resim bulanık', `hid('#baska')`);
+    await p.leave();
+    await p.check('imleç çıkınca da net', `hid('#kirp') || hid('#kamera')`, false);
+    await p.set({ unfocused: true });
+    await p.check('arkadayken bulanık', `['#kirp', '#kirp-ust', '#kamera', '#kamera-ust'].filter(s => !hid(s)).join()`, '');
+});
+
 scenario('fare ipucu', async p => {
     await p.fresh({ panic: true });
     await p.ev(`document.querySelector('#t11').title = 'Kişi'; document.querySelector('#mc11').title = 'Üst'`);
